@@ -1,0 +1,44 @@
+"use client";
+import { telemetryEventSchema, type EventPayload, type EventType, type TelemetryEvent } from "@/lib/telemetry-schema";
+
+const BATCH_SIZE = 20;
+const MAX_QUEUE = 200;
+let queue: TelemetryEvent[] = [];
+let sending = false;
+let timer: ReturnType<typeof setInterval> | undefined;
+
+export function track<T extends EventType>(type: T, payload: EventPayload<T>) {
+  if (typeof window === "undefined") return;
+  const parsed = telemetryEventSchema.safeParse({ id: crypto.randomUUID(), type, timestamp: new Date().toISOString(), payload });
+  if (!parsed.success) return; // Never send arbitrary strings or exception messages.
+  queue = [...queue.slice(-(MAX_QUEUE - 1)), parsed.data];
+  if (queue.length >= BATCH_SIZE) void flushTelemetry();
+}
+
+export async function flushTelemetry(pagehide = false): Promise<void> {
+  if (!queue.length || (sending && !pagehide)) return;
+  const batch = queue.splice(0, pagehide ? 40 : BATCH_SIZE);
+  const body = JSON.stringify({ events: batch });
+  if (pagehide && navigator.sendBeacon?.("/api/telemetry", new Blob([body], { type: "application/json" }))) return;
+  sending = true;
+  try {
+    const response = await fetch("/api/telemetry", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: pagehide });
+    if (!response.ok && response.status !== 400 && response.status !== 401) queue = [...batch, ...queue].slice(0, MAX_QUEUE);
+  } catch { queue = [...batch, ...queue].slice(0, MAX_QUEUE); }
+  finally { sending = false; }
+}
+
+export function startTelemetry() {
+  if (timer) return () => {};
+  const onHide = () => { void flushTelemetry(true); };
+  const onVisibility = () => { track("tab_visibility_changed", { visible: document.visibilityState === "visible" }); if (document.visibilityState === "hidden") onHide(); };
+  window.addEventListener("pagehide", onHide);
+  document.addEventListener("visibilitychange", onVisibility);
+  timer = setInterval(() => { void flushTelemetry(); }, 5000);
+  return () => {
+    if (timer) clearInterval(timer);
+    timer = undefined;
+    window.removeEventListener("pagehide", onHide);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
+}

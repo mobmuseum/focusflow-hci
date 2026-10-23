@@ -1,0 +1,20 @@
+"use client";
+import { useEffect } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useApp } from "@/components/app-provider";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { track, flushTelemetry } from "@/lib/telemetry";
+import { cn } from "@/lib/utils";
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { identity, saveError, retry } = useApp();
+  const path = usePathname();
+  useEffect(() => { track("page_viewed", { page: path.startsWith("/read/") ? "reader" : path === "/settings" ? "settings" : "dashboard" }); }, [path]);
+  async function signOut() {
+    track("signed_out", {}); await flushTelemetry();
+    const response = await fetch("/api/auth", { method: "DELETE" });
+    if (response.ok) window.location.assign("/login");
+  }
+  return <><header className="sticky top-0 z-40 border-b bg-background"><div className="mx-auto flex min-h-[76px] max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-8 lg:px-10"><Link href="/dashboard" className="flex min-h-11 items-center gap-2.5 text-xl font-bold tracking-tight text-primary sm:text-2xl"><span className="rounded-md bg-primary p-2 text-primary-foreground"><Icon name="book" /></span>FocusFlow</Link><nav aria-label="Main navigation" className="order-3 flex w-full items-center gap-6 text-sm sm:order-none sm:w-auto sm:flex-1 sm:pl-4"><Link href="/dashboard" aria-current={path === "/dashboard" ? "page" : undefined} className={cn("inline-flex min-h-11 items-center border-b-2 border-transparent", path === "/dashboard" ? "border-primary font-semibold text-primary" : "text-muted-foreground")}>My documents</Link><Link href="/settings" aria-current={path === "/settings" ? "page" : undefined} className={cn("inline-flex min-h-11 items-center border-b-2 border-transparent", path === "/settings" ? "border-primary font-semibold text-primary" : "text-muted-foreground")}>Preferences</Link></nav><div className="flex items-center gap-2 sm:gap-4"><span className="hidden rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground sm:inline-flex">{identity.participant.condition === "baseline" ? "Plain reader" : "Your pace, your space"}</span><span className="flex h-9 w-9 items-center justify-center rounded-full bg-tint text-sm font-bold text-primary" aria-label={`Signed in as ${identity.displayName}`}>{identity.displayName.slice(0, 2).toUpperCase()}</span><Button variant="ghost" onClick={() => void signOut()} aria-label="Sign out" className="px-2.5"><Icon name="logout" /></Button></div></div></header>{saveError && <div className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-3 text-sm" role="alert">{saveError}<Button variant="outline" onClick={retry}>Retry save</Button></div>}{children}</>;
+}

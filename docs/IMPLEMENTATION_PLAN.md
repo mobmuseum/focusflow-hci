@@ -1,0 +1,122 @@
+# FocusFlow – Implementation Plan (Next.js)
+
+## Accepted implementation decisions (24 October 2026)
+
+- Current session: Phase 0 and Phase 1 only. Build the bionic pure function before document import, then reader typography, bionic controls, line focus, and simplification. Validate and commit each step.
+- Use SQLite for local development, with Node's built-in `node:sqlite` and a repository interface. No Supabase credentials or external database are required. All queries must enforce user ownership; SQLite has no row-level security.
+- Local accounts use salted scrypt password hashes and opaque, hashed, expiring session tokens in HttpOnly cookies. Device-only accounts are also available.
+- Participant conditions, privacy-safe telemetry, and accessibility are foundational, even though later phases below describe their broader study workflows.
+- Add `/settings` for reading preferences. Baseline disables all reading scaffolds through `lib/condition.ts`, including server-side AI access.
+- Stitch exports are in `frontend/stitch_focusflow_adhd_study_app/stitch_focusflow_adhd_study_app/`. Use warm cream, accessible indigo `#3250D3`, dark teal, 8px controls and 16px cards; dark and high-contrast themes get semantic equivalents. Do not blur text or reduce its contrast below AA. Do not add decorative pulsing.
+- Self-host Atkinson Hyperlegible Next and OpenDyslexic with their licenses. Omit unsupported approval, verification, and efficacy claims from the mockups.
+- Local SQLite needs a persistent writable filesystem. Deployment to Vercel requires a future storage adapter; hosting changes are outside this session.
+
+The original roadmap follows; these accepted decisions override conflicting details.
+
+Built from the Feature Set PDF, the presentation and the four reference papers.
+
+## 1. Recommended stack
+
+- **Framework:** Next.js 15 (App Router) + TypeScript
+- **UI:** Tailwind CSS + shadcn/ui (accessible primitives), CSS variables for all typography and theme controls
+- **Client state:** Zustand (focus session, UI density level, reader settings)
+- **Database/Auth:** SQLite behind a typed repository, local account authentication, and explicit user ownership checks on every data access. See the accepted decisions above.
+- **AI:** Claude API via the Vercel AI SDK. Streaming for text simplification; structured JSON output (validated with Zod) for the task decomposer and summary cards.
+- **Documents:** pdf.js (client-side PDF text extraction), plus paste-text and .txt/.md import
+- **Visuals:** hand-written SVG for rings and timer, Framer Motion for gentle transitions (respect prefers-reduced-motion)
+- **Testing:** Vitest (pure logic), Playwright (flows), axe-core (accessibility)
+- **Hosting:** Vercel
+
+## 2. Architecture
+
+```
+/app
+  (marketing)/page.tsx
+  (app)/dashboard/       -> documents + tasks overview
+  (app)/read/[docId]/    -> Reading module
+  (app)/tasks/[taskId]/  -> Task module
+  (app)/study/           -> researcher view: conditions, export
+  api/simplify/          -> streaming LLM route
+  api/decompose/         -> structured LLM route
+  api/summarize/         -> context preservation cards
+  api/telemetry/         -> batched event ingest
+/lib
+  bionic.ts              -> pure function: text -> segments (unit tested)
+  adaptive-engine.ts     -> rule-based density state machine
+  telemetry.ts           -> event queue, batching, flush on pagehide
+  prompts/               -> versioned prompt templates
+/components  reader, rings, timer, checkin, break-prompt, summary-card
+/stores      session.ts, settings.ts
+```
+
+**Core data model:** `users`, `participants` (anonymous ID + condition), `documents`, `tasks`, `subtasks`, `sessions`, `checkins` (mental demand, effort, frustration, fatigue), `events` (type, payload JSON, timestamp), `summaries`.
+
+## 3. Phased roadmap
+
+### Phase 0 – Foundations (about 1 week)
+
+- Repo, CI, linting, Tailwind/shadcn, design tokens from the Stitch design
+- Auth, database schema, settings persistence
+- Telemetry skeleton, so every later feature emits events from day one
+- **Done when:** a user can sign in and import a document
+
+### Phase 1 – Adaptive Reading & Focus Module (about 2 weeks)
+
+1. **Import and parse** (PDF/paste/text) into paragraphs and sentences (Intl.Segmenter)
+2. **Typography controls:** sliders write CSS variables (line-height, letter-spacing, font size); font toggle including OpenDyslexic (self-hosted); high-contrast themes; persisted per user
+3. **Bionic Reading Engine:** pure function bolding the first \~40–50% of each word, with a toggle and an intensity slider
+4. **Line-Focus Isolation Mask:** an active-sentence index, advanced by click, arrow keys or scroll position (IntersectionObserver); non-active blocks drop to low opacity. Provide a "Sentence / Paragraph" granularity switch.
+5. **Contextual Simplification:** text selection shows a small popover; call `/api/simplify` with the selection plus surrounding context; stream the result into an inline side card (no navigation away)
+
+- **Done when:** a 20-page PDF can be read end to end with all four controls and no layout jank
+
+### Phase 2 – Executive Function & Task Module (about 2 weeks)
+
+1. **AI Micro-Task Decomposer:** paste an assignment brief or upload a file; the API returns `{title, steps:[{text, estMinutes}]}` (Zod-validated, capped at roughly 5–10 steps with 5–25 min each); steps are editable (human-in-the-loop, per Paper 03)
+2. **Visual Momentum Rings:** SVG ring per task plus a daily ring; animated fill and a subtle completion cue on each step
+3. **Time-Blindness Timer:** a shrinking visual (disc or bar) driven by timestamps, not setInterval counting, so it stays accurate in background tabs; colour shifts gently and no alarm sounds
+4. **State-Aware Friction Controls:** a `focusMode` flag that collapses navigation and non-essential UI. Always keep a visible "Leave focus mode" escape hatch, and log each use.
+
+- **Done when:** an assignment can be decomposed, worked through with the timer, and the rings update live
+
+### Phase 3 – Adaptive AI & Personalization (about 2 weeks)
+
+1. **Workload check-ins:** a 1-click, 5-point prompt every N minutes (default 20). Use 1–2 NASA-TLX-derived items per prompt (mental demand, frustration, effort) so it stays light.
+2. **Adaptive engine (v1 is rule-based, not ML):** inputs are check-in scores, idle time, tab-blur count and scroll reversals; output is a density level (Full / Reduced / Minimal) that scales visible chrome, text block size and mask strictness. The rules are transparent and logged.
+3. **Micro-Break Scheduler:** after a sustained focus interval, show a non-modal prompt (stretch/breathing); snooze allowed
+4. **Context Preservation Cards:** on return from a break or tab blur over a threshold, show the exact position, last read passage and 2–3 AI takeaways, generated from content read so far
+
+- **Done when:** changing check-in scores visibly changes density, and returning from a break shows a correct card
+
+### Phase 4 – Evaluation instrumentation (about 1 week, overlapping)
+
+- **Condition switch:** `FocusFlow` vs `Baseline` (plain reader without scaffolds), assigned per participant, supporting the controlled trial in the presentation
+- **Metrics from events:** task completion rate, focus duration (continuous active time before an off-task event), post-session NASA-TLX form (all six subscales)
+- **Add reading comprehension:** the presentation lists it as a primary metric but the Feature Set PDF does not. Add a short post-reading quiz (generated, then researcher-reviewed) so the two documents agree.
+- **Researcher export:** CSV of per-session metrics and raw events
+- **Consent and privacy:** consent screen, anonymous participant IDs, no document text stored in telemetry
+
+### Phase 5 – Hardening and pilot (about 1–2 weeks)
+
+- WCAG 2.2 AA audit, full keyboard navigation, screen-reader pass, reduced-motion support
+- Performance budget: first render of reader under 2 s; large documents virtualised
+- Pilot with 3–5 students, then fix and freeze for the main study
+
+## 4. Key risks and decisions
+
+- **Bionic Reading evidence is mixed.** Treat it as a toggle and an experimental variable rather than a guaranteed benefit. This fits your study design.
+- **LLM latency and cost.** Stream outputs, cache by hash of input, set per-user rate limits, keep API keys server-side only.
+- **Hallucinated simplifications.** Label AI output clearly, show the original on hover, and offer a "report a problem" button. Your comprehension metric will catch quality issues.
+- **Friction controls can frustrate users.** Keep the escape hatch and let users tune strictness.
+- **Ethics and data.** Check whether your institution needs ethics/IRB approval before recruiting ADHD participants. Treat session data as health-adjacent: minimise it and be explicit about retention.
+- **Uploaded documents may be copyrighted.** Process them for the user only and do not share or train on them.
+- **Scope.** If time is short, cut order is: friction controls, then break scheduler, then context cards. Do not cut telemetry.
+
+## 5. Suggested first-week checklist
+
+1. Generate the frontend in Stitch (prompt provided) and agree the design tokens
+2. `npx create-next-app@latest focusflow --ts --tailwind --app`
+3. Add shadcn/ui, Zustand, Zod, Supabase client, Vitest
+4. Implement `lib/bionic.ts` with tests, as the first real feature
+5. Build the reader page with typography controls
+6. Wire `/api/simplify` end to end with streaming

@@ -1,0 +1,53 @@
+@font-face { font-family: Atkinson; src: url('/fonts/AtkinsonHyperlegibleNext.ttf') format('truetype'); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: OpenDyslexic; src: url('/fonts/OpenDyslexic-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: OpenDyslexic; src: url('/fonts/OpenDyslexic-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root, [data-theme='light'] {
+    color-scheme: light;
+    --background: 43 28% 95%; --foreground: 220 24% 12%;
+    --card: 0 0% 100%; --muted: 40 22% 92%; --muted-foreground: 225 12% 35%;
+    --primary: 229 65% 51%; --primary-foreground: 0 0% 100%;
+    --secondary: 168 100% 21%; --border: 43 17% 86%; --input: 225 10% 48%;
+    --ring: 229 65% 44%; --destructive: 0 73% 38%; --tint: 232 100% 97%;
+    --radius-card: 16px; --radius-control: 8px;
+  }
+  [data-theme='dark'] {
+    color-scheme: dark;
+    --background: 225 20% 10%; --foreground: 220 22% 94%;
+    --card: 225 19% 14%; --muted: 225 15% 20%; --muted-foreground: 222 15% 76%;
+    --primary: 228 100% 82%; --primary-foreground: 229 55% 17%;
+    --secondary: 165 58% 68%; --border: 225 14% 29%; --input: 222 14% 60%;
+    --ring: 228 100% 82%; --destructive: 0 100% 82%; --tint: 229 30% 20%;
+  }
+  [data-theme='contrast'] {
+    color-scheme: light;
+    --background: 0 0% 100%; --foreground: 0 0% 0%; --card: 0 0% 100%;
+    --muted: 0 0% 94%; --muted-foreground: 0 0% 20%;
+    --primary: 234 100% 30%; --primary-foreground: 0 0% 100%;
+    --secondary: 164 100% 17%; --border: 0 0% 0%; --input: 0 0% 0%;
+    --ring: 234 100% 30%; --destructive: 0 100% 28%; --tint: 230 100% 96%;
+  }
+  * { @apply border-border; }
+  html { scroll-padding-top: 7rem; }
+  body { @apply bg-background text-foreground font-sans antialiased; margin: 0; }
+  button, input, textarea, select { font: inherit; }
+  button, a, input, textarea, select, [tabindex] { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 3px solid hsl(var(--ring)); outline-offset: 4px; }
+  input[type='range'] { accent-color: hsl(var(--primary)); min-height: 44px; width: 100%; }
+  input[type='checkbox'], input[type='radio'] { accent-color: hsl(var(--primary)); }
+  ::selection { background: hsl(var(--primary) / .2); color: hsl(var(--foreground)); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
+  @media (forced-colors: active) { :focus-visible { outline-color: Highlight; } }
+}
+@layer components {
+  .panel { @apply rounded-lg border bg-card shadow-calm; }
+  .field { @apply min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 text-foreground placeholder:text-muted-foreground; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-widest text-muted-foreground; }
+  .reader-copy { font-family: var(--reader-font, Atkinson), system-ui, sans-serif; font-size: var(--reader-size, 19px); line-height: var(--reader-line-height, 1.8); letter-spacing: var(--reader-spacing, .25px); overflow-wrap: anywhere; }
+}
