@@ -13,6 +13,7 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
   entry("document_imported", { docId: id, format: z.enum(["paste", "txt", "md", "pdf"]), characters: z.number().int().nonnegative(), paragraphs: z.number().int().nonnegative(), sentences: z.number().int().nonnegative(), pages: z.number().int().nonnegative() }),
   entry("import_failed", { format: z.enum(["paste", "txt", "md", "pdf"]), code: z.enum(["empty", "unsupported", "too_large", "parse", "network"]) }),
   entry("document_opened", { docId: id }),
+  entry("reader_tools_toggled", { open: z.boolean() }),
   entry("reader_position_changed", { docId: id, index: z.number().int().nonnegative(), granularity: z.enum(["sentence", "paragraph"]), source: z.enum(["click", "keyboard", "scroll"]) }),
   entry("simplify_requested", { docId: id, characters: z.number().int().positive() }),
   entry("simplify_completed", { docId: id, cached: z.boolean() }),
