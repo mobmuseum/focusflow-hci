@@ -23,33 +23,69 @@ async function accessible(page: Page) {
   expect(results.violations).toEqual([]);
 }
 
-test("local registration and password sign-in", async ({ page }) => {
-  await page.goto("/login");
-  await accessible(page);
-  const email = `reader-${Date.now()}@example.test`;
-  await page.getByLabel("Name", { exact: true }).fill("Alex");
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page
-    .getByLabel("Password", { exact: false })
-    .fill("a calm local passphrase");
-  await page
-    .getByRole("button", { name: "Create account", exact: true })
-    .click();
+for (const nativeUUID of [true, false]) {
+  test(`local registration and password sign-in${nativeUUID ? "" : " without randomUUID"}`, async ({
+    page,
+  }) => {
+    if (!nativeUUID) await disableRandomUUID(page);
+    await page.goto("/login");
+    await accessible(page);
+    const email = `reader-${Date.now()}@example.test`;
+    await page.getByLabel("Name", { exact: true }).fill("Alex");
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page
+      .getByLabel("Password", { exact: false })
+      .fill("a calm local passphrase");
+    await page
+      .getByRole("button", { name: "Create account", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Welcome, Alex." }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page
+      .getByRole("button", { name: "Already have an account? Sign in" })
+      .click();
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page
+      .getByLabel("Password", { exact: false })
+      .fill("a calm local passphrase");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+}
+
+test("device sign-in without randomUUID still records authentication", async ({
+  page,
+}) => {
+  await disableRandomUUID(page);
+  const recorded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/telemetry") && response.status() === 204,
+  );
+  await guest(page);
+  const response = await recorded;
+  expect(response.request().postDataJSON().events).toContainEqual(
+    expect.objectContaining({
+      type: "auth_completed",
+      payload: { method: "guest" },
+    }),
+  );
   await expect(
-    page.getByRole("heading", { name: "Welcome, Alex." }),
+    page.getByRole("heading", { name: "Welcome, Reader." }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
-  await page
-    .getByRole("button", { name: "Already have an account? Sign in" })
-    .click();
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page
-    .getByLabel("Password", { exact: false })
-    .fill("a calm local passphrase");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
 });
+
+async function disableRandomUUID(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis.crypto, "randomUUID", {
+      value: undefined,
+      configurable: true,
+    });
+  });
+}
 
 test("reader controls, keyboard focus, persistence and three accessible themes", async ({
   page,

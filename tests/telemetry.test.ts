@@ -1,10 +1,40 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+import { telemetryEventSchema } from "@/lib/telemetry-schema";
 beforeEach(() => {
   vi.resetModules();
   vi.stubGlobal("window", {});
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+it("sends valid authentication events when randomUUID is unavailable", async () => {
+  vi.stubGlobal("crypto", {
+    getRandomValues: webcrypto.getRandomValues.bind(webcrypto),
+  });
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", fetchMock);
+  const { track, flushTelemetry } = await import("@/lib/telemetry");
+  expect(() => track("auth_completed", { method: "register" })).not.toThrow();
+  expect(() => track("auth_completed", { method: "guest" })).not.toThrow();
+  expect(await flushTelemetry()).toBe(true);
+  const events = JSON.parse(fetchMock.mock.calls[0]?.[1].body).events;
+  expect(events).toHaveLength(2);
+  for (const event of events) {
+    expect(telemetryEventSchema.safeParse(event).success).toBe(true);
+    expect(event.id[14]).toBe("4");
+    expect(event.id[19]).toMatch(/[89ab]/);
+  }
+  expect(events[0].id).not.toBe(events[1].id);
+});
+it("does not interrupt an action when browser crypto is unavailable", async () => {
+  vi.stubGlobal("crypto", undefined);
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const { track, flushTelemetry } = await import("@/lib/telemetry");
+  expect(() => track("auth_completed", { method: "guest" })).not.toThrow();
+  expect(await flushTelemetry()).toBe(true);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 it("drains every queued batch before a condition can change", async () => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true });

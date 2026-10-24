@@ -1,4 +1,5 @@
 "use client";
+import { createTelemetryId } from "@/lib/telemetry-id";
 import {
   telemetryEventSchema,
   type EventPayload,
@@ -15,8 +16,10 @@ let timer: ReturnType<typeof setInterval> | undefined;
 
 export function track<T extends EventType>(type: T, payload: EventPayload<T>) {
   if (typeof window === "undefined") return;
+  const id = createTelemetryId();
+  if (!id) return;
   const parsed = telemetryEventSchema.safeParse({
-    id: crypto.randomUUID(),
+    id,
     type,
     timestamp: new Date().toISOString(),
     payload,
