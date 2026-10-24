@@ -2,8 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 /** Operates only on consented study data; personal library/task records are untouched. */
 export function deleteStudyRecords(db: DatabaseSync, participantId: string) {
   db.prepare(
-    "DELETE FROM study_audit WHERE target_id=? OR target_id IN (SELECT id FROM study_quizzes WHERE participant_id=?)",
-  ).run(participantId, participantId);
+    "DELETE FROM study_audit WHERE target_id=? OR target_id IN (SELECT id FROM study_quizzes WHERE participant_id=?) OR target_id IN (SELECT id FROM sessions WHERE participant_id=?)",
+  ).run(participantId, participantId, participantId);
   const sessions =
     "SELECT s.id FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id WHERE s.participant_id=?";
   db.prepare(`DELETE FROM events WHERE session_id IN (${sessions})`).run(
@@ -36,7 +36,7 @@ export function purgeExpiredStudyData(db: DatabaseSync, now = Date.now()) {
     return 0;
   const expired = db
     .prepare(
-      "SELECT participant_id FROM study_enrollments WHERE expires_at<=? AND consent_version>0",
+      "SELECT participant_id FROM study_enrollments e WHERE expires_at<=? AND (consent_version>0 OR EXISTS(SELECT 1 FROM sessions s JOIN study_sessions ss ON s.id=ss.session_id WHERE s.participant_id=e.participant_id) OR EXISTS(SELECT 1 FROM study_quizzes q WHERE q.participant_id=e.participant_id))",
     )
     .all(now);
   if (!expired.length) return 0;

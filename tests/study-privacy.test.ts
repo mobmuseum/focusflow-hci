@@ -140,3 +140,33 @@ it("retention cleanup deletes expired study data, not personal library records",
     studyRepository.enrollment(identity.participant.id)!.consentVersion,
   ).toBe(0);
 });
+it("honors the consented retain policy until expiry and still removes retained records then", () => {
+  studyRepository.saveConfig(
+    identity.userId,
+    { ...courseStudyDraft, enrollmentOpen: true, withdrawalAction: "retain" },
+    studyRepository.config().version,
+  );
+  studyRepository.consent(identity, studyRepository.config().version);
+  studyRepository.assign(identity.userId, identity.participant.id, "focusflow");
+  const task = taskRepository.create(identity.userId, {
+    title: "Keep",
+    source: "manual",
+    steps: [{ text: "Read", estMinutes: 5 }],
+  });
+  const session = studyRepository.start(identity, {
+    docId: null,
+    taskId: task.id,
+  });
+  const expires = studyRepository.enrollment(
+    identity.participant.id,
+  )!.expiresAt;
+  studyRepository.withdraw(identity);
+  expect(
+    studyRepository.session(identity.participant.id, session.id)!.status,
+  ).toBe("abandoned");
+  expect(sessionExport()).not.toContain(session.id);
+  purgeExpiredStudyData(database(), expires + 1);
+  expect(
+    studyRepository.session(identity.participant.id, session.id),
+  ).toBeNull();
+});

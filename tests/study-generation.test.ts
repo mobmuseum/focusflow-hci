@@ -137,3 +137,11 @@ it("does not resurrect quiz data if the participant withdraws during generation"
   expect((await generate()).status).toBe(404);
   expect(() => quizRepository.review(quizId)).toThrow("not found");
 });
+it("does not overwrite a researcher-rejected pending generation", async () => {
+  provider.mockImplementationOnce(async () => {
+    quizRepository.edit(researcher.userId, quizId, 1, "reject");
+    return response();
+  });
+  expect((await generate()).status).toBe(409);
+  expect(quizRepository.review(quizId).status).toBe("rejected");
+});

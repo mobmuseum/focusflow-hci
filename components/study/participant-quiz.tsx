@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { studyRequest } from "@/lib/study-client";
 import type { PublicQuiz } from "@/lib/study-quiz";
 import type { StudyStatus } from "@/lib/study";
-import { track } from "@/lib/telemetry";
+import { track, flushTelemetry } from "@/lib/telemetry";
 import { useStudy } from "@/components/study/study-provider";
 import { Button } from "@/components/ui/button";
 export function ParticipantQuiz({ sessionId }: { sessionId: string }) {
@@ -54,6 +54,7 @@ export function ParticipantQuiz({ sessionId }: { sessionId: string }) {
         action: skip ? "skip" : "submit",
         quizId: quiz.id,
       });
+      await flushTelemetry();
       adopt(result.status);
     } catch (cause) {
       setError(

@@ -1,8 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
-import { loadEnvConfig } from "@next/env";
+import nextEnv from "@next/env";
 import { existsSync } from "node:fs";
 import { purgeExpiredStudyData } from "../lib/study-retention.ts";
-loadEnvConfig(process.cwd());
+nextEnv.loadEnvConfig(process.cwd());
 const path = process.env.FOCUSFLOW_DB_PATH ?? ".data/focusflow.sqlite";
 if (!existsSync(path)) {
   console.log("No study database exists yet.");

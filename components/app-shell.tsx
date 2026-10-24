@@ -148,7 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </nav>
             <Link
-              href="/study"
+              href={identity.researcher ? "/study/researcher" : "/study"}
               className="inline-flex min-h-11 items-center text-sm font-semibold text-primary"
             >
               {identity.researcher ? "Researcher" : "Study"}

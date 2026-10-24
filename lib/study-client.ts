@@ -1,4 +1,12 @@
 "use client";
+export class StudyRequestError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
 export async function studyRequest<T>(
   path: string,
   method = "GET",
@@ -19,7 +27,7 @@ export async function studyRequest<T>(
     } catch {
       /* Use safe fallback. */
     }
-    throw new Error(message);
+    throw new StudyRequestError(message, response.status);
   }
   return response.json() as Promise<T>;
 }

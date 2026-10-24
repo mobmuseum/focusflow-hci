@@ -23,6 +23,11 @@ export const quizRepository = {
   },
   request(identity: Identity, docId: string) {
     const enrollment = studyRepository.eligible(identity.participant.id);
+    if (enrollment.consentVersion !== studyRepository.config().version)
+      throw new HttpError(
+        409,
+        "Review the updated study information before submitting a new excerpt.",
+      );
     const document = repository.document(identity.userId, docId);
     if (!document) throw new HttpError(404, "Document not found.");
     const existing = this.list(identity.participant.id).find(
@@ -88,7 +93,8 @@ export const quizRepository = {
       const quiz = this.review(id);
       if (
         quiz.version !== version ||
-        ["approved", "generating"].includes(quiz.status)
+        quiz.status === "approved" ||
+        (quiz.status === "generating" && action !== "reject")
       )
         throw new HttpError(
           409,

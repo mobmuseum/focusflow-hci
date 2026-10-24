@@ -14,6 +14,10 @@ let sending = false;
 let pending: Promise<boolean> | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
 let studySessionId: string | null = null;
+let clockOffset = 0;
+export function setTelemetryClock(serverNow: number) {
+  if (Number.isFinite(serverNow)) clockOffset = serverNow - Date.now();
+}
 /** Research collection is opt-in and scoped at queue time, never reassigned on flush. */
 export function setTelemetrySession(sessionId: string | null) {
   if (studySessionId !== sessionId) queue = [];
@@ -27,7 +31,7 @@ export function track<T extends EventType>(type: T, payload: EventPayload<T>) {
   const parsed = telemetryEventSchema.safeParse({
     id,
     type,
-    timestamp: new Date().toISOString(),
+    timestamp: new Date(Date.now() + clockOffset).toISOString(),
     studySessionId,
     payload,
   });
@@ -56,6 +60,7 @@ export async function flushTelemetry(pagehide = false): Promise<boolean> {
           headers: { "Content-Type": "application/json" },
           body,
           keepalive: true,
+          signal: AbortSignal.timeout(5000),
         });
         if (!response.ok) {
           if (response.status !== 400 && response.status !== 401)

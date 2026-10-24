@@ -1,0 +1,423 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { defaultSettings } from "../../lib/settings";
+const headers = { origin: "http://127.0.0.1:3100" };
+const text =
+  "Working memory holds information briefly. Attention helps students follow a reading. A quiet environment can make reading comfortable. The text describes learning and effort, without promising a treatment or cure.";
+async function register(page: Page, name: string) {
+  const email = `study-${randomUUID()}@example.test`;
+  await page.goto("/login");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page
+    .getByLabel("Password", { exact: false })
+    .fill("a calm research passphrase");
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  return email;
+}
+async function researcher(page: Page) {
+  const email = await register(page, "Course researcher");
+  if (!process.env.PLAYWRIGHT_TEST_DB)
+    throw new Error("An isolated Playwright test database is required.");
+  execFileSync(process.execPath, ["scripts/researcher.mjs", "grant", email], {
+    env: { ...process.env, FOCUSFLOW_DB_PATH: process.env.PLAYWRIGHT_TEST_DB },
+    stdio: "pipe",
+  });
+  await page.goto("/study/researcher");
+  await expect(
+    page.getByRole("heading", { name: "Researcher workspace", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Researcher contact", exact: true })
+    .fill("Course research team: researcher@example.test");
+  await page
+    .getByRole("checkbox", { name: "Open enrollment", exact: true })
+    .check();
+  await page.getByRole("checkbox", { name: /I reviewed this wording/ }).check();
+  await page
+    .getByRole("button", { name: "Save study information", exact: true })
+    .click();
+  await expect(page.getByText(/Study information saved/)).toBeVisible();
+}
+async function consent(page: Page) {
+  await page.goto("/study");
+  await page
+    .getByRole("checkbox", { name: "I am 18 or older.", exact: true })
+    .check();
+  await page
+    .getByRole("checkbox", {
+      name: /I understand that requesting a study quiz/,
+    })
+    .check();
+  await page
+    .getByRole("checkbox", { name: /I have read this information/ })
+    .check();
+  await page
+    .getByRole("button", { name: "Agree and join study", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Your study participation",
+      exact: true,
+    }),
+  ).toBeVisible();
+  return (await (await page.request.get("/api/study")).json())
+    .participantId as string;
+}
+async function accessible(page: Page) {
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+}
+
+for (const condition of ["baseline", "focusflow"] as const)
+  test(`study: ${condition} enrollment, owned upload review, session, assessment and private exports`, async ({
+    browser,
+    page,
+  }) => {
+    test.setTimeout(120000);
+    const researchContext = await browser.newContext();
+    const research = await researchContext.newPage();
+    try {
+      await researcher(research);
+      await register(page, "PRIVATE PARTICIPANT NAME");
+      const documentResponse = await page.request.post("/api/documents", {
+        headers,
+        data: { title: "PRIVATE UPLOAD TITLE", text, format: "paste" },
+      });
+      const docId = (await documentResponse.json()).id as string;
+      const taskResponse = await page.request.post("/api/tasks", {
+        headers,
+        data: {
+          title: "PRIVATE TASK TITLE",
+          source: "manual",
+          steps: [{ text: "PRIVATE STEP WORDING", estMinutes: 5 }],
+        },
+      });
+      const task = (await taskResponse.json()).task;
+      const participantId = await consent(page);
+      expect(
+        (await page.request.get("/api/study/export?kind=events")).status(),
+      ).toBe(403);
+      expect((await page.request.get("/api/study/researcher")).status()).toBe(
+        403,
+      );
+      await research
+        .getByRole("button", { name: "Refresh study data", exact: true })
+        .click();
+      await research
+        .getByRole("combobox", {
+          name: `Assign condition for ${participantId}`,
+          exact: true,
+        })
+        .selectOption(condition);
+      await research
+        .getByRole("button", {
+          name: `Assign participant ${participantId}`,
+          exact: true,
+        })
+        .click();
+      await expect(
+        research.getByRole("combobox", {
+          name: `Assign condition for ${participantId}`,
+          exact: true,
+        }),
+      ).toHaveCount(0);
+      await page.reload();
+      await page
+        .getByRole("combobox", { name: /Study reading/ })
+        .selectOption(docId);
+      await page
+        .getByRole("checkbox", { name: /Share the first up to 20,000/ })
+        .check();
+      await page
+        .getByRole("button", {
+          name: "Share excerpt and request quiz",
+          exact: true,
+        })
+        .click();
+      await expect(page.getByText(/Reading excerpt submitted/)).toBeVisible();
+      const quizId = (
+        await (await page.request.get("/api/study/quizzes")).json()
+      ).quizzes[0].id as string;
+      expect(
+        (
+          await page.request.get(`/api/study/researcher/quizzes/${quizId}`)
+        ).status(),
+      ).toBe(403);
+      await research
+        .getByRole("button", { name: "Refresh study data", exact: true })
+        .click();
+      await research
+        .getByRole("button", { name: `Review quiz ${quizId}`, exact: true })
+        .click();
+      await expect(
+        research.getByRole("region", {
+          name: "Shared reading excerpt",
+          exact: true,
+        }),
+      ).toHaveText(text);
+      for (let index = 1; index <= 5; index++) {
+        await research
+          .getByRole("textbox", {
+            name: `Question ${index} wording`,
+            exact: true,
+          })
+          .fill(`Which statement is supported by the reading, item ${index}?`);
+        for (const [option, value] of [
+          "Brief information storage",
+          "A guaranteed medical cure",
+          "An invented law",
+          "No subject is discussed",
+        ].entries())
+          await research
+            .getByRole("textbox", {
+              name: `Question ${index} option ${option + 1}`,
+              exact: true,
+            })
+            .fill(value);
+        await research
+          .getByRole("textbox", {
+            name: `Question ${index} explanation`,
+            exact: true,
+          })
+          .fill("The reading says information is held briefly.");
+        await research
+          .getByRole("textbox", {
+            name: `Question ${index} exact source quote`,
+            exact: true,
+          })
+          .fill("Working memory holds information briefly.");
+      }
+      await research
+        .getByRole("button", { name: "Save quiz draft", exact: true })
+        .click();
+      await expect(
+        research.getByText("Draft saved.", { exact: true }),
+      ).toBeVisible();
+      await research
+        .getByRole("checkbox", { name: /I checked every question/ })
+        .check();
+      await research
+        .getByRole("button", { name: "Approve reviewed quiz", exact: true })
+        .click();
+      await expect(
+        research.getByText("Quiz approved and frozen for assessment.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await page.reload();
+      await page
+        .getByRole("combobox", { name: /Study reading/ })
+        .selectOption(docId);
+      await page
+        .getByRole("combobox", { name: /Study task/ })
+        .selectOption(task.id);
+      await page
+        .getByRole("button", { name: "Start study session", exact: true })
+        .click();
+      await expect(
+        page.getByRole("button", {
+          name: "Finish session and assess",
+          exact: true,
+        }),
+      ).toBeVisible();
+      const sessionId = (await (await page.request.get("/api/study")).json())
+        .session.id as string;
+      expect(
+        (
+          await page.request.get(`/api/study/quiz?sessionId=${sessionId}`)
+        ).status(),
+      ).toBe(403);
+      await page.bringToFront();
+      const heartbeat = page.waitForRequest(
+        (request) =>
+          request.url().endsWith("/api/telemetry") &&
+          !!request
+            .postDataJSON()
+            ?.events?.some(
+              (event: { type: string; payload: { active?: boolean } }) =>
+                event.type === "study_activity" && event.payload.active,
+            ),
+      );
+      await page
+        .getByRole("link", { name: "Open study reading", exact: true })
+        .click();
+      await heartbeat;
+      if (condition === "baseline")
+        await expect(page.locator("[data-density]")).toHaveCount(0);
+      await page.goto(`/tasks/${task.id}`);
+      await page
+        .getByRole("checkbox", { name: "Complete step 1", exact: true })
+        .click();
+      await expect(
+        page.getByRole("checkbox", { name: "Complete step 1", exact: true }),
+      ).toBeChecked();
+      await page
+        .getByRole("link", { name: "Finish study session", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Finish session and assess", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", {
+          name: "Post-session workload · Raw TLX",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await accessible(page);
+      for (const label of [
+        "Mental demand",
+        "Physical demand",
+        "Time pressure",
+        "Performance",
+        "Effort",
+        "Frustration",
+      ]) {
+        await expect(
+          page.getByRole("combobox", { name: label, exact: true }),
+        ).toHaveValue("");
+        await page
+          .getByRole("combobox", { name: label, exact: true })
+          .selectOption("35");
+      }
+      await page
+        .getByRole("button", { name: "Submit workload ratings", exact: true })
+        .click();
+      for (let index = 0; index < 5; index++)
+        await page
+          .getByRole("radio", {
+            name: "Brief information storage",
+            exact: true,
+          })
+          .nth(index)
+          .check();
+      await page
+        .getByRole("button", { name: "Submit quiz answers", exact: true })
+        .click();
+      await expect(
+        page.getByText("Your study session and assessment have been saved.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await research
+        .getByRole("button", { name: "Refresh study data", exact: true })
+        .click();
+      const downloadPromise = research.waitForEvent("download");
+      await research
+        .getByRole("link", { name: "Download sessions CSV", exact: true })
+        .click();
+      const download = await downloadPromise;
+      const downloadPath = await download.path();
+      expect(downloadPath).toBeTruthy();
+      const csv = readFileSync(downloadPath!, "utf8");
+      expect(csv).toContain(participantId);
+      expect(csv).toContain('"35"');
+      for (const value of [
+        "PRIVATE PARTICIPANT NAME",
+        "PRIVATE UPLOAD TITLE",
+        "PRIVATE TASK TITLE",
+        "PRIVATE STEP WORDING",
+        text,
+      ])
+        expect(csv).not.toContain(value);
+      const events = await (
+        await research.request.get("/api/study/export?kind=events")
+      ).text();
+      expect(events).toContain("study_activity");
+      expect(events).not.toContain(text);
+      await page
+        .getByRole("checkbox", {
+          name: "I want to withdraw from this study.",
+          exact: true,
+        })
+        .check();
+      await page
+        .getByRole("button", { name: "Withdraw from study", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", {
+          name: "You have withdrawn from the study",
+          exact: true,
+        }),
+      ).toBeVisible();
+      expect(
+        await (
+          await research.request.get("/api/study/export?kind=sessions")
+        ).text(),
+      ).not.toContain(participantId);
+      await research
+        .getByRole("button", { name: "Refresh study data", exact: true })
+        .click();
+      await expect(
+        research.getByRole("heading", {
+          name: "Review comprehension quiz",
+          exact: true,
+        }),
+      ).toHaveCount(0);
+      await accessible(research);
+      expect((await page.request.get(`/read/${docId}`)).ok()).toBe(true);
+      await research.evaluate(() => window.scrollTo(0, 0));
+      await research.screenshot({
+        path: `.data/phase4-researcher-${condition}.png`,
+        fullPage: true,
+      });
+    } finally {
+      const statusResponse = await page.request
+        .get("/api/study")
+        .catch(() => null);
+      if (statusResponse?.ok()) {
+        const current = await statusResponse.json();
+        if (current.session)
+          await research.request
+            .post("/api/study/researcher/sessions", {
+              headers,
+              data: { sessionId: current.session.id, action: "abandon" },
+            })
+            .catch(() => null);
+      }
+      await researchContext.close();
+    }
+  });
+
+test("study: consent and post-session controls fit mobile and pass all themes", async ({
+  page,
+}) => {
+  await register(page, "Mobile participant");
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const theme of ["light", "dark", "contrast"] as const) {
+    expect(
+      (
+        await page.request.patch("/api/settings", {
+          headers,
+          data: { ...defaultSettings, theme },
+        })
+      ).ok(),
+    ).toBe(true);
+    await page.goto("/study");
+    await expect(
+      page.getByRole("heading", { name: "Study participation", exact: true }),
+    ).toBeVisible();
+    await accessible(page);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      path: `.data/phase4-consent-${theme}.png`,
+      fullPage: true,
+    });
+  }
+});

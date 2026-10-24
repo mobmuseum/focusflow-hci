@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { StudyConfig } from "@/lib/study";
 import type { Condition } from "@/lib/condition";
-import { studyRequest } from "@/lib/study-client";
+import { studyRequest, StudyRequestError } from "@/lib/study-client";
 import { track } from "@/lib/telemetry";
 import { Button } from "@/components/ui/button";
 import { StudyConfigForm } from "@/components/study/study-config-form";
@@ -43,6 +43,39 @@ export function ResearcherWorkspace() {
   const [quizId, setQuizId] = useState("");
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<Record<string, Condition>>({});
+  const [closingId, setClosingId] = useState("");
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible")
+        setReload((value) => value + 1);
+    }, 10000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (data && quizId && !data.quizzes.some((quiz) => quiz.id === quizId))
+      setQuizId("");
+  }, [data, quizId]);
+  async function closeSession(sessionId: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await studyRequest("/api/study/researcher/sessions", "POST", {
+        sessionId,
+        action: "abandon",
+      });
+      setClosingId("");
+      setReload((value) => value + 1);
+      track("study_researcher_action", { action: "close_session" });
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The session could not be closed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     let mounted = true;
     void studyRequest<Dashboard>("/api/study/researcher")
@@ -53,6 +86,14 @@ export function ResearcherWorkspace() {
         }
       })
       .catch((cause: unknown) => {
+        if (
+          mounted &&
+          cause instanceof StudyRequestError &&
+          (cause.status === 401 || cause.status === 403)
+        ) {
+          setData(null);
+          setQuizId("");
+        }
         if (mounted)
           setError(
             cause instanceof Error
@@ -262,6 +303,9 @@ export function ResearcherWorkspace() {
                     <th scope="col" className="p-3">
                       Raw TLX
                     </th>
+                    <th scope="col" className="p-3">
+                      Session control
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -292,6 +336,39 @@ export function ResearcherWorkspace() {
                       </td>
                       <td className="p-3">
                         {session.metrics.rawTlx ?? "Not submitted"}
+                      </td>
+                      <td className="p-3">
+                        {["active", "assessment"].includes(session.status) &&
+                          (closingId === session.id ? (
+                            <div className="space-y-2">
+                              <p className="text-xs">
+                                Close as incomplete? Recorded data stays
+                                available.
+                              </p>
+                              <Button
+                                disabled={busy}
+                                variant="outline"
+                                onClick={() => void closeSession(session.id)}
+                              >
+                                Confirm close session
+                              </Button>
+                              <Button
+                                disabled={busy}
+                                variant="ghost"
+                                onClick={() => setClosingId("")}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : (
+                            <Button
+                              disabled={busy}
+                              variant="outline"
+                              onClick={() => setClosingId(session.id)}
+                            >
+                              Close incomplete session
+                            </Button>
+                          ))}
                       </td>
                     </tr>
                   ))}

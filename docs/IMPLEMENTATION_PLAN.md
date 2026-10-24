@@ -2,7 +2,7 @@
 
 ## Accepted implementation decisions (24 October 2026)
 
-- Phases 0–3 are implemented. The current authorized session implements Phase 4, retaining the reading, task and adaptive modules. Validate and commit each implementation step.
+- Phases 0–4 are implemented. Phase 4 retains the reading, task and adaptive modules; Phase 5 hardening and the pilot remain future work. Validate and commit each implementation step.
 - Use SQLite for local development, with Node's built-in `node:sqlite` and a repository interface. No Supabase credentials or external database are required. All queries must enforce user ownership; SQLite has no row-level security.
 - Local accounts use salted scrypt password hashes and opaque, hashed, expiring session tokens in HttpOnly cookies. Device-only accounts are also available.
 - Participant conditions, privacy-safe telemetry, and accessibility are foundational, even though later phases below describe their broader study workflows.

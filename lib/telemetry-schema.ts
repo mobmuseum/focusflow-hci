@@ -239,7 +239,7 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
     quizId: id,
   }),
   entry("study_researcher_action", {
-    action: z.enum(["config", "assign", "export"]),
+    action: z.enum(["config", "assign", "export", "close_session"]),
   }),
 ]);
 export type TelemetryEvent = z.infer<typeof telemetryEventSchema>;

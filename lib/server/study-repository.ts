@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import {
   studyConfigSchema,
+  studyReceiptSchema,
   consentReady,
   tlxSchema,
   type StudyConfig,
@@ -116,7 +117,7 @@ export const studyRepository = {
         "SELECT consent_version consentVersion,assigned_condition assignedCondition,withdrawn_at withdrawnAt,expires_at expiresAt FROM study_enrollments WHERE participant_id=?",
       )
       .get(participantId);
-    return (row as unknown as StudyEnrollment | null) ?? null;
+    return row ? ({ ...row } as unknown as StudyEnrollment) : null;
   },
   session(participantId: string, id: string): StudySession | null {
     const row = database()
@@ -142,8 +143,20 @@ export const studyRepository = {
   },
   status(identity: Identity): StudyStatus {
     purgeExpiredStudyData(database());
+    const receiptRow = database()
+      .prepare(
+        "SELECT consent_snapshot FROM study_enrollments WHERE participant_id=?",
+      )
+      .get(identity.participant.id);
+    const receipt = receiptRow
+      ? (studyReceiptSchema.safeParse(
+          JSON.parse(String(receiptRow.consent_snapshot)),
+        ).data ?? null)
+      : null;
     return {
+      serverNow: Date.now(),
       config: this.config(),
+      receipt,
       enrollment: this.enrollment(identity.participant.id),
       session: this.current(identity.participant.id),
       participantId: identity.participant.id,
@@ -347,6 +360,30 @@ export const studyRepository = {
       this.completeIfReady(identity.participant.id, id);
     });
   },
+  abandon(identity: Identity, id: string) {
+    return transaction(() => {
+      const session = this.session(identity.participant.id, id);
+      if (!session || !["active", "assessment"].includes(session.status))
+        return;
+      const task = session.taskId
+        ? taskRepository.get(identity.userId, session.taskId)
+        : null;
+      database()
+        .prepare("UPDATE sessions SET ended_at=COALESCE(ended_at,?) WHERE id=?")
+        .run(new Date().toISOString(), id);
+      database()
+        .prepare(
+          "UPDATE study_sessions SET status='abandoned',final_steps=COALESCE(final_steps,?) WHERE session_id=?",
+        )
+        .run(
+          JSON.stringify(
+            task?.steps.map(({ id, completed }) => ({ id, completed })) ?? [],
+          ),
+          id,
+        );
+      pauseStudyTimer(identity.userId);
+    });
+  },
   completeIfReady(participantId: string, id: string) {
     const session = this.session(participantId, id);
     if (
@@ -367,7 +404,7 @@ export const studyRepository = {
         )
         .get(identity.participant.id);
       if (!row) throw new HttpError(404, "Study enrollment not found.");
-      const config = studyConfigSchema.safeParse(
+      const config = studyReceiptSchema.safeParse(
         JSON.parse(String(row.consent_snapshot)),
       );
       pauseStudyTimer(identity.userId);

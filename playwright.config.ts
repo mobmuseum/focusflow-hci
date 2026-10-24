@@ -1,4 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
+const testDatabase =
+  process.env.PLAYWRIGHT_TEST_DB ?? `.data/e2e-${Date.now()}.sqlite`;
+process.env.PLAYWRIGHT_TEST_DB = testDatabase;
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
@@ -28,7 +31,7 @@ export default defineConfig({
           reuseExistingServer: !process.env.CI,
           timeout: 120000,
           env: {
-            FOCUSFLOW_DB_PATH: `.data/e2e-${Date.now()}.sqlite`,
+            FOCUSFLOW_DB_PATH: testDatabase,
             ALLOW_CONDITION_SWITCH: "true",
           },
         },

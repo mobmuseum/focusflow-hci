@@ -19,6 +19,9 @@ export const studyConfigSchema = z
 export type StudyConfig = z.infer<typeof studyConfigSchema> & {
   version: number;
 };
+export const studyReceiptSchema = studyConfigSchema.extend({
+  version: z.number().int().nonnegative(),
+});
 export function consentReady(config: z.infer<typeof studyConfigSchema>) {
   return !!(
     config.title &&
@@ -137,7 +140,9 @@ export type StudyEnrollment = {
   expiresAt: number;
 };
 export interface StudyStatus {
+  serverNow: number;
   config: StudyConfig;
+  receipt: StudyConfig | null;
   enrollment: StudyEnrollment | null;
   session: StudySession | null;
   participantId: string;

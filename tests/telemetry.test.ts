@@ -38,6 +38,33 @@ it("does not interrupt an action when browser crypto is unavailable", async () =
   expect(await flushTelemetry()).toBe(true);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+it("does not collect before a study session and clears queued events on withdrawal", async () => {
+  const send = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", send);
+  const { setTelemetrySession, track, flushTelemetry } =
+    await import("@/lib/telemetry");
+  setTelemetrySession(null);
+  track("page_viewed", { page: "reader" });
+  await flushTelemetry();
+  expect(send).not.toHaveBeenCalled();
+  setTelemetrySession(randomUUID());
+  track("page_viewed", { page: "reader" });
+  setTelemetrySession(null);
+  await flushTelemetry();
+  expect(send).not.toHaveBeenCalled();
+});
+it("aligns event timestamps to server time when the device clock differs", async () => {
+  const send = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", send);
+  const { setTelemetryClock, track, flushTelemetry } =
+    await import("@/lib/telemetry");
+  const expected = Date.now() - 3600000;
+  setTelemetryClock(expected);
+  track("page_viewed", { page: "study" });
+  await flushTelemetry();
+  const actual = JSON.parse(send.mock.calls[0]![1].body).events[0].timestamp;
+  expect(Math.abs(Date.parse(actual) - expected)).toBeLessThan(1000);
+});
 it("drains every queued batch before a condition can change", async () => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true });
   vi.stubGlobal("fetch", fetchMock);

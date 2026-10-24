@@ -7,7 +7,7 @@ import {
   type StudyStatus,
 } from "@/lib/study";
 import { studyRequest } from "@/lib/study-client";
-import { track } from "@/lib/telemetry";
+import { track, flushTelemetry } from "@/lib/telemetry";
 import { useStudy } from "@/components/study/study-provider";
 import { Button } from "@/components/ui/button";
 export function TlxForm({ sessionId }: { sessionId: string }) {
@@ -26,6 +26,7 @@ export function TlxForm({ sessionId }: { sessionId: string }) {
         { action: "tlx", sessionId, ratings },
       );
       track("study_tlx_submitted", {});
+      await flushTelemetry();
       adopt(result);
     } catch (cause) {
       setError(

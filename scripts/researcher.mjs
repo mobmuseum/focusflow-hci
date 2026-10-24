@@ -1,8 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
-import { loadEnvConfig } from "@next/env";
+import nextEnv from "@next/env";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
-loadEnvConfig(process.cwd());
+nextEnv.loadEnvConfig(process.cwd());
 const [action, email] = process.argv.slice(2);
 if (!["grant", "revoke"].includes(action) || !email) {
   console.error(

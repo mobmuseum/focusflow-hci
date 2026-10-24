@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   createUser,
   endSession,
+  getIdentity,
   hashPassword,
   startSession,
   verifyPassword,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/server/http";
 import { database } from "@/lib/server/db";
 import { takeRateLimit } from "@/lib/server/rate-limit";
+import { studyRepository } from "@/lib/server/study-repository";
 export const runtime = "nodejs";
 const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("guest") }).strict(),
@@ -94,6 +96,12 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   try {
     assertSameOrigin(request);
+    const identity = await getIdentity();
+    if (identity) {
+      const session = studyRepository.current(identity.participant.id);
+      if (session?.status === "active")
+        studyRepository.abandon(identity, session.id);
+    }
     await endSession();
     return Response.json({ ok: true });
   } catch (error) {

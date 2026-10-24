@@ -37,6 +37,8 @@ export function QuizReview({
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let mounted = true;
+    setQuiz(null);
+    setContent(blankQuiz());
     setError("");
     setNotice("");
     setConfirmed(false);
@@ -282,6 +284,22 @@ export function QuizReview({
         <p className="mt-3" role="status">
           Loading quiz review…
         </p>
+      )}
+      {quiz?.status === "generating" && (
+        <div className="mt-4 rounded-md border p-4 text-sm">
+          <p>
+            A draft is being generated. If the request was interrupted, reject
+            the pending request before retrying or writing questions manually.
+          </p>
+          <Button
+            className="mt-3"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void save("reject")}
+          >
+            Reject pending generation
+          </Button>
+        </div>
       )}
       {error && (
         <p role="alert" className="mt-3 text-sm text-destructive">

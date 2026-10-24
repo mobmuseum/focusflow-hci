@@ -66,6 +66,10 @@ it("keeps each participant in one researcher-assigned condition and locks concur
     taskId: task.id,
   });
   expect(session.condition).toBe("baseline");
+  studyRepository.assign(identity.userId, identity.participant.id, "baseline");
+  expect(
+    studyRepository.session(identity.participant.id, session.id)!.endedAt,
+  ).toBeNull();
   expect(() =>
     studyRepository.start(identity, { docId: null, taskId: task.id }),
   ).toThrow("existing session");
@@ -120,4 +124,27 @@ it("keeps all six Raw TLX ratings, including performance where failure increases
   expect(tlxSchema.safeParse({ ...ratings, fatigue: 10 }).success).toBe(false);
   expect(tlxSchema.safeParse({ ...ratings, effort: 101 }).success).toBe(false);
   expect(tlxSchema.safeParse({ ...ratings, effort: 1 }).success).toBe(false);
+});
+it("closes interrupted sessions as incomplete without completing personal steps", () => {
+  studyRepository.saveConfig(identity.userId, configuredStudy, 0);
+  studyRepository.consent(identity, 1);
+  studyRepository.assign(identity.userId, identity.participant.id, "focusflow");
+  const task = taskRepository.create(identity.userId, {
+    title: "Task",
+    source: "manual",
+    steps: [{ text: "Read", estMinutes: 5 }],
+  });
+  const session = studyRepository.start(identity, {
+    docId: null,
+    taskId: task.id,
+  });
+  studyRepository.abandon(identity, session.id);
+  expect(studyRepository.current(identity.participant.id)).toBeNull();
+  expect(
+    studyRepository.session(identity.participant.id, session.id)!.status,
+  ).toBe("abandoned");
+  expect(
+    taskRepository.get(identity.userId, task.id)!.steps[0]!.completed,
+  ).toBe(false);
+  studyRepository.saveConfig(identity.userId, configuredStudy, 1);
 });

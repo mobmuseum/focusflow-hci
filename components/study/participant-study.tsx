@@ -199,7 +199,8 @@ export function ParticipantStudy({
           {error}
         </p>
       )}
-      {!enrollment || enrollment.consentVersion !== status.config.version ? (
+      {!enrollment ||
+      (enrollment.consentVersion !== status.config.version && !session) ? (
         <ConsentPanel />
       ) : (
         <>
@@ -221,6 +222,20 @@ export function ParticipantStudy({
                   "Waiting for researcher assignment"}
               </strong>
             </p>
+            {status.receipt && (
+              <details className="mt-4 rounded-md border p-4">
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
+                  Your consented study information · version{" "}
+                  {status.receipt.version}
+                </summary>
+                <p className="mt-3 whitespace-pre-line text-sm leading-relaxed">
+                  {status.receipt.consentText}
+                </p>
+                <p className="mt-3 text-sm">
+                  {status.receipt.researcherContact}
+                </p>
+              </details>
+            )}
             {!session ? (
               <>
                 <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
@@ -385,7 +400,7 @@ export function ParticipantStudy({
             Leave the study
           </h2>
           <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
-            {status.config.withdrawalPolicy}
+            {status.receipt?.withdrawalPolicy ?? status.config.withdrawalPolicy}
           </p>
           <label className="mt-3 flex min-h-11 items-start gap-3 py-2 text-sm">
             <input

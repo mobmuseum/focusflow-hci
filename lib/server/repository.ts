@@ -54,7 +54,8 @@ export const repository: Repository = {
       .prepare(
         "SELECT id, title, format, character_count characterCount, page_count pageCount, created_at createdAt FROM documents WHERE user_id = ? ORDER BY created_at DESC",
       )
-      .all(userId) as unknown as DocumentSummary[];
+      .all(userId)
+      .map((row) => ({ ...row })) as unknown as DocumentSummary[];
   },
   document(userId, id) {
     const row = database()

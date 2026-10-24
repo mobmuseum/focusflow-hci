@@ -3,7 +3,12 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/components/app-provider";
 import { useOnBreak } from "@/components/adaptive/adaptive-provider";
-import { setTelemetrySession, track, flushTelemetry } from "@/lib/telemetry";
+import {
+  setTelemetrySession,
+  setTelemetryClock,
+  track,
+  flushTelemetry,
+} from "@/lib/telemetry";
 import { createTelemetryId } from "@/lib/telemetry-id";
 import type { StudyStatus } from "@/lib/study";
 
@@ -34,6 +39,7 @@ export function StudyProvider({
   const stop = useRef(() => {});
   const [observationVersion, setObservationVersion] = useState(0);
   function adopt(value: StudyStatus) {
+    setTelemetryClock(value.serverNow);
     setTelemetrySession(
       value.enrollment &&
         !value.enrollment.withdrawnAt &&
@@ -54,6 +60,7 @@ export function StudyProvider({
     adopt((await response.json()) as StudyStatus);
   }
   useEffect(() => {
+    setTelemetryClock(initialStatus.serverNow);
     setTelemetrySession(
       initialStatus.enrollment &&
         !initialStatus.enrollment.withdrawnAt &&
