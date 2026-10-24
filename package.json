@@ -20,7 +20,7 @@
     "postinstall": "node scripts/setup-assets.mjs"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^2.0.0",
+    "@ai-sdk/google": "^2.0.106",
     "@radix-ui/react-slot": "^1.2.3",
     "ai": "^5.0.0",
     "class-variance-authority": "^0.7.1",

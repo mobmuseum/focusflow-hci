@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("ai", () => ({ streamText: vi.fn() }));
-vi.mock("@ai-sdk/anthropic", () => ({ createAnthropic: () => () => ({}) }));
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ai")>()),
+  streamText: vi.fn(),
+}));
 vi.mock("@/lib/server/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/server/auth")>()),
   requireIdentity: vi.fn(),
@@ -26,7 +28,8 @@ let userId: string;
 let docId: string;
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("ANTHROPIC_API_KEY", "unit-test-only");
+  vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "unit-test-only");
+  vi.stubEnv("GOOGLE_GENERATIVE_AI_MODEL", "");
   userId = createUser("Test reader", null, null);
   const identity = repository.identity(userId)!;
   vi.mocked(requireIdentity).mockResolvedValue(identity);
@@ -81,7 +84,7 @@ describe("simplification API boundaries", () => {
     expect(streamText).not.toHaveBeenCalled();
   });
   it("reports missing credentials without inventing AI output", async () => {
-    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "");
     expect((await POST(request(docId))).status).toBe(503);
     expect(streamText).not.toHaveBeenCalled();
   });

@@ -1,5 +1,5 @@
-import { streamText } from "ai";
-import { createAnthropic } from "@ai-sdk/anthropic";
+import { APICallError, streamText } from "ai";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { conditionPolicy } from "@/lib/condition";
 import {
   simplifyInputSchema,
@@ -46,8 +46,13 @@ export async function POST(request: Request) {
         },
         { status: 429, headers: { "Retry-After": String(rate.retryAfter) } },
       );
-    const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5";
-    const hash = simplifyHash(excerpt.selection, excerpt.context, model);
+    const model =
+      process.env.GOOGLE_GENERATIVE_AI_MODEL?.trim() || "gemini-3.5-flash-lite";
+    const hash = simplifyHash(
+      excerpt.selection,
+      excerpt.context,
+      `google:${model}`,
+    );
     const cached = cachedSimplification(identity.userId, hash);
     const headers = {
       "Content-Type": "text/plain; charset=utf-8",
@@ -58,19 +63,23 @@ export async function POST(request: Request) {
       return new Response(cached, {
         headers: { ...headers, "X-Simplify-Cache": "hit" },
       });
-    if (!process.env.ANTHROPIC_API_KEY)
+    const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
+    if (!apiKey)
       throw new HttpError(
         503,
         "AI simplification is unavailable right now. Your original text is still here.",
       );
     const abort = new AbortController();
-    const anthropic = createAnthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY,
-    });
+    const google = createGoogleGenerativeAI({ apiKey });
+    let providerError: HttpError | undefined;
     const result = streamText({
-      model: anthropic(model),
+      model: google(model),
       system: simplifySystemPrompt,
       prompt: JSON.stringify(excerpt),
+      // Keep the output budget for the passage rather than lengthy reasoning.
+      providerOptions: model.startsWith("gemini-3")
+        ? { google: { thinkingConfig: { thinkingLevel: "low" } } }
+        : undefined,
       maxOutputTokens: 1200,
       maxRetries: 0,
       abortSignal: AbortSignal.any([
@@ -78,18 +87,20 @@ export async function POST(request: Request) {
         abort.signal,
         AbortSignal.timeout(25000),
       ]),
-      onError: () => {}, // Provider errors can include request content. Never log them.
+      onError: ({ error }) => {
+        // Only retain a safe message; provider errors may contain document text.
+        providerError = generationError(error);
+      },
     });
     const iterator = result.textStream[Symbol.asyncIterator]();
     let first: IteratorResult<string>;
     try {
       first = await iterator.next();
-    } catch {
-      throw new HttpError(
-        503,
-        "AI simplification is unavailable right now. Please try again later.",
-      );
+    } catch (error) {
+      throw providerError ?? generationError(error);
     }
+    // The SDK can report an error through onError and then end textStream.
+    if (providerError) throw providerError;
     if (first.done)
       throw new HttpError(
         503,
@@ -107,6 +118,7 @@ export async function POST(request: Request) {
             controller.enqueue(encoder.encode(chunk.value));
             chunk = await iterator.next();
           }
+          if (providerError) throw providerError;
           if ((await result.finishReason) !== "stop")
             throw new Error("Incomplete model response");
           const validated = simplifyOutputSchema.parse(text);
@@ -130,4 +142,16 @@ export async function POST(request: Request) {
   } catch (error) {
     return apiError(error);
   }
+}
+
+function generationError(error: unknown): HttpError {
+  if (APICallError.isInstance(error) && error.statusCode === 429)
+    return new HttpError(
+      429,
+      "Google AI Studio's usage limit has been reached. Wait a moment and try again; if it continues, check your project's quota in AI Studio.",
+    );
+  return new HttpError(
+    503,
+    "AI simplification is unavailable right now. Please try again later.",
+  );
 }

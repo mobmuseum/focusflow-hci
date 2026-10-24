@@ -303,6 +303,16 @@ test("text and Markdown files import without interpreting HTML", async ({
 test("inline simplification, selection popup, original and unavailable state", async ({
   page,
 }) => {
+  // Keep this deterministic even when a developer has configured a real key.
+  await page.route("**/api/simplify", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "AI simplification is unavailable right now.",
+      }),
+    }),
+  );
   await guest(page);
   await importText(page);
   await page
