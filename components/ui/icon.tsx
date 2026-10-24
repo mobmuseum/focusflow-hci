@@ -12,6 +12,13 @@ const paths = {
   sun: "M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
   shield: "m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Zm-4 9 3 3 5-6",
   logout: "M9 4H4v16h5m5-13 5 5-5 5M8 12h11",
+  up: "m6 15 6-6 6 6",
+  down: "m6 9 6 6 6-6",
+  play: "m8 5 11 7-11 7V5Z",
+  pause: "M8 5v14M16 5v14",
+  timer:
+    "M9 2h6m-3 0v3m6 2 2-2M12 9v5l3 2M21 14a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
+  tasks: "m3 6 2 2 3-4M11 6h10m-18 7 2 2 3-4m3 2h10M4 20h3m4 0h10",
 } as const;
 export function Icon({
   name,

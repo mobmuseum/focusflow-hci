@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "@/components/app-provider";
 import { Button } from "@/components/ui/button";
 import { conditionSchema } from "@/lib/condition";
@@ -9,6 +9,8 @@ export function ConditionControl({ enabled }: { enabled: boolean }) {
   const [condition, setCondition] = useState(identity.participant.condition);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   if (!enabled) return null;
   async function save() {
     setBusy(true);
@@ -48,6 +50,7 @@ export function ConditionControl({ enabled }: { enabled: boolean }) {
         id="condition"
         className="field my-3"
         value={condition}
+        disabled={!ready || busy}
         onChange={(event) =>
           setCondition(conditionSchema.parse(event.target.value))
         }
@@ -56,7 +59,9 @@ export function ConditionControl({ enabled }: { enabled: boolean }) {
         <option value="baseline">Baseline</option>
       </select>
       <Button
-        disabled={busy || condition === identity.participant.condition}
+        disabled={
+          !ready || busy || condition === identity.participant.condition
+        }
         onClick={() => void save()}
       >
         Apply condition

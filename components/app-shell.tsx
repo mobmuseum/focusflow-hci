@@ -16,7 +16,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ? "reader"
         : path === "/settings"
           ? "settings"
-          : "dashboard",
+          : path.startsWith("/tasks")
+            ? "tasks"
+            : "dashboard",
     });
   }, [path]);
   async function signOut() {
@@ -53,6 +55,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             >
               My documents
+            </Link>
+            <Link
+              href="/tasks"
+              aria-current={path.startsWith("/tasks") ? "page" : undefined}
+              className={cn(
+                "inline-flex min-h-11 items-center border-b-2 border-transparent",
+                path.startsWith("/tasks")
+                  ? "border-primary font-semibold text-primary"
+                  : "text-muted-foreground",
+              )}
+            >
+              Tasks
             </Link>
             <Link
               href="/settings"
