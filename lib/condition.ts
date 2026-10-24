@@ -11,6 +11,10 @@ export function conditionPolicy(condition: Condition) {
     bionic: enabled,
     lineFocus: enabled,
     simplify: enabled,
+    decompose: enabled,
+    momentum: enabled,
+    timer: enabled,
+    focusMode: enabled,
   } as const;
 }
 

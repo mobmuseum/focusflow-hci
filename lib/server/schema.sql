@@ -41,13 +41,30 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   bucket TEXT NOT NULL, key TEXT NOT NULL, window_start INTEGER NOT NULL,
   count INTEGER NOT NULL, PRIMARY KEY(bucket, key)
 );
--- Schema readiness only. Phase 2+ behaviors are deliberately not implemented.
+-- Task columns added to existing installations by migrations.ts.
 CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS subtasks (
   id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), text TEXT NOT NULL,
   est_minutes INTEGER NOT NULL CHECK(est_minutes BETWEEN 5 AND 25), completed INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tasks_owner ON tasks(user_id);
+CREATE INDEX IF NOT EXISTS subtasks_task ON subtasks(task_id, position);
+CREATE TABLE IF NOT EXISTS task_preferences (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  daily_goal INTEGER NOT NULL DEFAULT 5 CHECK(daily_goal BETWEEN 1 AND 50)
+);
+-- A step counts at most once per local day. Retain history if its task is edited.
+CREATE TABLE IF NOT EXISTS step_completions (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  step_id TEXT NOT NULL, day TEXT NOT NULL, completed_at TEXT NOT NULL,
+  PRIMARY KEY(user_id, step_id, day)
+);
+CREATE TABLE IF NOT EXISTS task_generation_cache (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  input_hash TEXT NOT NULL, result TEXT NOT NULL, expires_at INTEGER NOT NULL,
+  PRIMARY KEY(user_id, input_hash)
 );
 CREATE TABLE IF NOT EXISTS checkins (
   id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id),
@@ -57,4 +74,3 @@ CREATE TABLE IF NOT EXISTS summaries (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), document_id TEXT REFERENCES documents(id),
   position INTEGER NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL
 );
-PRAGMA user_version = 1;

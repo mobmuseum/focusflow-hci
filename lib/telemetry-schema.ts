@@ -18,7 +18,67 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
     method: z.enum(["register", "password", "guest"]),
   }),
   entry("signed_out", {}),
-  entry("page_viewed", { page: z.enum(["dashboard", "reader", "settings"]) }),
+  entry("page_viewed", {
+    page: z.enum(["dashboard", "reader", "settings", "tasks"]),
+  }),
+  entry("task_created", {
+    taskId: id,
+    source: z.enum(["manual", "ai"]),
+    steps: z.number().int().min(1).max(20),
+  }),
+  entry("task_opened", { taskId: id }),
+  entry("task_changed", {
+    taskId: id,
+    action: z.enum(["rename", "add", "edit", "remove", "reorder"]),
+    steps: z.number().int().min(1).max(20),
+  }),
+  entry("step_completed", { taskId: id, stepId: id, completed: z.boolean() }),
+  entry("decompose_requested", {
+    characters: z.number().int().positive().max(16000),
+  }),
+  entry("decompose_completed", {
+    steps: z.number().int().min(5).max(10),
+    cached: z.boolean(),
+  }),
+  entry("decompose_failed", {
+    code: z.enum([
+      "unavailable",
+      "rate_limit",
+      "invalid",
+      "network",
+      "cancelled",
+    ]),
+  }),
+  entry("task_brief_imported", {
+    format: z.enum(["txt", "md", "pdf"]),
+    characters: z.number().int().positive().max(16000),
+  }),
+  entry("task_draft_changed", {
+    action: z.enum(["add", "edit", "remove", "reorder"]),
+  }),
+  entry("task_goal_changed", { goal: z.number().int().min(1).max(50) }),
+  entry("task_action_failed", {
+    action: z.enum(["create", "save", "import", "timer", "goal"]),
+    code: z.enum([
+      "network",
+      "invalid",
+      "conflict",
+      "unavailable",
+      "rate_limit",
+    ]),
+  }),
+  entry("timer_changed", {
+    taskId: id,
+    stepId: id,
+    action: z.enum(["start", "pause", "resume", "reset", "finish"]),
+    durationMs: z.number().int().nonnegative(),
+    remainingMs: z.number().int().nonnegative(),
+  }),
+  entry("focus_mode_changed", {
+    enabled: z.boolean(),
+    page: z.enum(["reader", "tasks"]),
+    source: z.enum(["button", "escape", "navigation"]),
+  }),
   entry("condition_changed", { condition: conditionSchema }),
   entry("settings_changed", {
     key: z.enum([

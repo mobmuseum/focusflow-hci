@@ -8,18 +8,12 @@ import { randomUUID } from "node:crypto";
 
 describe("study boundaries", () => {
   it("disables every scaffold for baseline", () => {
-    expect(Object.values(conditionPolicy("baseline"))).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
-    expect(Object.values(conditionPolicy("focusflow"))).toEqual([
+    expect(
+      Object.values(conditionPolicy("baseline")).every((enabled) => !enabled),
+    ).toBe(true);
+    expect(Object.values(conditionPolicy("focusflow")).every(Boolean)).toBe(
       true,
-      true,
-      true,
-      true,
-    ]);
+    );
   });
   it("rejects content or unknown telemetry fields", () => {
     const event = {
