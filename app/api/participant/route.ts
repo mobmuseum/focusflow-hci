@@ -17,6 +17,17 @@ export async function PATCH(request: Request) {
     if (process.env.ALLOW_CONDITION_SWITCH !== "true")
       throw new HttpError(403, "Condition assignment is managed by the study.");
     const identity = await requireIdentity();
+    if (
+      database()
+        .prepare(
+          "SELECT participant_id FROM study_enrollments WHERE participant_id=?",
+        )
+        .get(identity.participant.id)
+    )
+      throw new HttpError(
+        403,
+        "Your condition is assigned by the researcher for this study.",
+      );
     const input = z
       .object({ condition: conditionSchema })
       .strict()

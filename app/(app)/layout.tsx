@@ -4,6 +4,8 @@ import { AppProvider } from "@/components/app-provider";
 import { AppShell } from "@/components/app-shell";
 import { AdaptiveProvider } from "@/components/adaptive/adaptive-provider";
 import { adaptiveRepository } from "@/lib/server/adaptive-repository";
+import { StudyProvider } from "@/components/study/study-provider";
+import { studyRepository } from "@/lib/server/study-repository";
 export default async function AppLayout({
   children,
 }: {
@@ -18,7 +20,9 @@ export default async function AppLayout({
       <AdaptiveProvider
         initialPreferences={adaptiveRepository.preferences(identity.userId)}
       >
-        <AppShell>{children}</AppShell>
+        <StudyProvider initialStatus={studyRepository.status(identity)}>
+          <AppShell>{children}</AppShell>
+        </StudyProvider>
       </AdaptiveProvider>
     </AppProvider>
   );

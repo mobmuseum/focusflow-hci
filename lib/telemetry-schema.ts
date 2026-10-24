@@ -16,6 +16,7 @@ const entry = <T extends string, P extends z.ZodRawShape>(
       id,
       type: z.literal(type),
       timestamp: z.string().datetime(),
+      studySessionId: id.optional(),
       payload: z.object(payload).strict(),
     })
     .strict();
@@ -25,7 +26,7 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
   }),
   entry("signed_out", {}),
   entry("page_viewed", {
-    page: z.enum(["dashboard", "reader", "settings", "tasks"]),
+    page: z.enum(["dashboard", "reader", "settings", "tasks", "study"]),
   }),
   entry("task_created", {
     taskId: id,
@@ -205,6 +206,40 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
   entry("summary_failed", {
     docId: id,
     code: z.enum(["network", "unavailable", "rate_limit", "cancelled"]),
+  }),
+  entry("study_activity", {
+    tabId: id,
+    active: z.boolean(),
+    reason: z.enum([
+      "active",
+      "hidden",
+      "blur",
+      "idle",
+      "break",
+      "outside",
+      "finish",
+    ]),
+  }),
+  entry("study_session_changed", { action: z.enum(["start", "finish"]) }),
+  entry("study_consent_changed", {
+    action: z.enum(["consent", "withdraw"]),
+    version: z.number().int().nonnegative(),
+  }),
+  entry("study_tlx_submitted", {}),
+  entry("study_quiz_changed", {
+    action: z.enum([
+      "request",
+      "submit",
+      "skip",
+      "generate",
+      "approve",
+      "save",
+      "reject",
+    ]),
+    quizId: id,
+  }),
+  entry("study_researcher_action", {
+    action: z.enum(["config", "assign", "export"]),
   }),
 ]);
 export type TelemetryEvent = z.infer<typeof telemetryEventSchema>;

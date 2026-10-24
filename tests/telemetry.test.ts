@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { webcrypto } from "node:crypto";
+import { randomUUID, webcrypto } from "node:crypto";
 import { telemetryEventSchema } from "@/lib/telemetry-schema";
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules();
   vi.stubGlobal("window", {});
+  const { setTelemetrySession } = await import("@/lib/telemetry");
+  setTelemetrySession(randomUUID());
 });
 afterEach(() => {
   vi.unstubAllGlobals();

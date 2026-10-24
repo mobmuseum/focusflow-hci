@@ -10,8 +10,16 @@ export function ConditionControl({ enabled }: { enabled: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [enrolled, setEnrolled] = useState(false);
   useEffect(() => setReady(true), []);
-  if (!enabled) return null;
+  useEffect(() => {
+    if (enabled)
+      void fetch("/api/study")
+        .then((response) => response.json())
+        .then((state) => setEnrolled(!!state.enrollment))
+        .catch(() => setEnrolled(true));
+  }, [enabled]);
+  if (!enabled || enrolled) return null;
   async function save() {
     setBusy(true);
     setError("");

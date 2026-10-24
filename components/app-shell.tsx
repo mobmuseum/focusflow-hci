@@ -14,6 +14,7 @@ import { FocusModeToggle } from "@/components/focus-mode-toggle";
 import { useAdaptive } from "@/components/adaptive/adaptive-provider";
 import { DensityControls } from "@/components/adaptive/density-controls";
 import { BreakPrompt } from "@/components/adaptive/break-prompt";
+import { StudySessionBar } from "@/components/study/study-session-bar";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { identity, ready, saveError, retry } = useApp();
   const path = usePathname();
@@ -144,6 +145,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Preferences
               </Link>
             </nav>
+            <Link
+              href="/study"
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-primary"
+            >
+              {identity.researcher ? "Researcher" : "Study"}
+            </Link>
             <div className="flex items-center gap-2 sm:gap-4">
               <span className="hidden rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground sm:inline-flex">
                 {identity.participant.condition === "baseline"
@@ -170,6 +177,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
       )}
       <DensityControls />
+      <StudySessionBar />
       <BreakPrompt />
       {saveError && (
         <div

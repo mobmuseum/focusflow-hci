@@ -2,7 +2,7 @@
 
 ## Accepted implementation decisions (24 October 2026)
 
-- Phases 0–2 are implemented and user-tested. The current authorized session implements Phase 3, retaining the established reading and task modules. Validate and commit each implementation step.
+- Phases 0–3 are implemented. The current authorized session implements Phase 4, retaining the reading, task and adaptive modules. Validate and commit each implementation step.
 - Use SQLite for local development, with Node's built-in `node:sqlite` and a repository interface. No Supabase credentials or external database are required. All queries must enforce user ownership; SQLite has no row-level security.
 - Local accounts use salted scrypt password hashes and opaque, hashed, expiring session tokens in HttpOnly cookies. Device-only accounts are also available.
 - Participant conditions, privacy-safe telemetry, and accessibility are foundational, even though later phases below describe their broader study workflows.
@@ -17,6 +17,9 @@
 - Phase 3 density is manual by default, with explicit opt-in to automatic rules and a persistent manual override. Full / Reduced / Minimal change chrome, reading width and the existing AA-safe focus emphasis; they never hide document text or change saved typography. Activity signals are counts, not an attention diagnosis. New check-ins apply immediately in automatic mode; behavior-only adaptations have a two-minute cooldown.
 - Phase 3 check-ins alternate two original five-point questions (mental demand/effort, then frustration/fatigue), default every 20 active minutes. These are lightweight workload items, not the validated full NASA-TLX instrument. Break reminders default to 25 active minutes, with a two-minute optional break, five-minute snooze and dismissal. Preferences and check-ins are owned SQLite records; pacing clocks are session UI state.
 - Recovery cards use the actual reading anchor after an explicit break or at least 60 seconds away. Gemini takeaways are requested explicitly, use only bounded prior content from the owned document, and are labelled AI-generated. Baseline disables every Phase 3 aid at both UI and API boundaries.
+- Phase 4 study decisions (25 October 2026): one researcher-assigned condition per participant, participants' own uploads, and the unweighted six-rating Raw TLX form after explicitly finished study sessions. Measurement and reviewed comprehension quizzes are available in both conditions.
+- The user authorized drafting course-study consent and privacy information. The editable draft proposes 90-day retention and deletion of app-held study records on withdrawal, and explains Google processing and researcher review of a selected upload excerpt. Enrollment starts closed and requires researcher review/publication; no approval or diagnosis claims are made.
+- Researcher roles are granted/revoked through a local command, never participant-controlled APIs. Only explicit consented study sessions enter research exports; legacy development events are excluded. Research CSVs use pseudonymous participant IDs and exclude account identity and document/task text.
 
 The original roadmap follows; these accepted decisions override conflicting details.
 

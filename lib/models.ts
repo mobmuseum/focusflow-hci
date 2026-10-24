@@ -8,6 +8,7 @@ export interface Identity {
   userId: string;
   displayName: string;
   participant: Participant;
+  researcher?: boolean;
 }
 export interface Sentence {
   id: string;

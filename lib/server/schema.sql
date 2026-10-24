@@ -84,3 +84,35 @@ CREATE TABLE IF NOT EXISTS adaptive_preferences (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   preferences TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS study_roles (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, granted_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS study_config (
+  id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, config TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS study_enrollments (
+  participant_id TEXT PRIMARY KEY REFERENCES participants(id), consent_version INTEGER NOT NULL,
+  consent_snapshot TEXT NOT NULL, consented_at TEXT NOT NULL, assigned_condition TEXT,
+  withdrawn_at TEXT, expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS study_sessions (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  condition TEXT NOT NULL CHECK(condition IN ('focusflow','baseline')),
+  config_version INTEGER NOT NULL, task_id TEXT REFERENCES tasks(id),
+  initial_steps TEXT NOT NULL, final_steps TEXT, status TEXT NOT NULL,
+  tlx TEXT, quiz_id TEXT, quiz_answers TEXT, quiz_score INTEGER, quiz_skipped INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_study_session ON study_sessions(session_id) WHERE status IN ('active','assessment');
+CREATE TABLE IF NOT EXISTS study_audit (
+  id TEXT PRIMARY KEY, researcher_id TEXT NOT NULL REFERENCES users(id),
+  action TEXT NOT NULL, target_id TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS study_quizzes (
+  id TEXT PRIMARY KEY, participant_id TEXT NOT NULL REFERENCES participants(id),
+  document_id TEXT NOT NULL REFERENCES documents(id), source_hash TEXT NOT NULL,
+  source_excerpt TEXT NOT NULL, content TEXT, status TEXT NOT NULL DEFAULT 'requested',
+  version INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, reviewed_at TEXT,
+  reviewer_id TEXT REFERENCES users(id), expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS study_quizzes_owner ON study_quizzes(participant_id, document_id);

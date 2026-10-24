@@ -13,15 +13,22 @@ let queue: TelemetryEvent[] = [];
 let sending = false;
 let pending: Promise<boolean> | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
+let studySessionId: string | null = null;
+/** Research collection is opt-in and scoped at queue time, never reassigned on flush. */
+export function setTelemetrySession(sessionId: string | null) {
+  if (studySessionId !== sessionId) queue = [];
+  studySessionId = sessionId;
+}
 
 export function track<T extends EventType>(type: T, payload: EventPayload<T>) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !studySessionId) return;
   const id = createTelemetryId();
   if (!id) return;
   const parsed = telemetryEventSchema.safeParse({
     id,
     type,
     timestamp: new Date().toISOString(),
+    studySessionId,
     payload,
   });
   if (!parsed.success) return; // Never send arbitrary strings or exception messages.
@@ -52,11 +59,19 @@ export async function flushTelemetry(pagehide = false): Promise<boolean> {
         });
         if (!response.ok) {
           if (response.status !== 400 && response.status !== 401)
-            queue = [...batch, ...queue].slice(0, MAX_QUEUE);
+            queue = [
+              ...batch.filter(
+                (event) => event.studySessionId === studySessionId,
+              ),
+              ...queue,
+            ].slice(0, MAX_QUEUE);
           return false;
         }
       } catch {
-        queue = [...batch, ...queue].slice(0, MAX_QUEUE);
+        queue = [
+          ...batch.filter((event) => event.studySessionId === studySessionId),
+          ...queue,
+        ].slice(0, MAX_QUEUE);
         return false;
       }
     }
