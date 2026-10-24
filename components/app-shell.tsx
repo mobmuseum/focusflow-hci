@@ -13,6 +13,7 @@ import { changeFocusMode } from "@/lib/focus-mode";
 import { FocusModeToggle } from "@/components/focus-mode-toggle";
 import { useAdaptive } from "@/components/adaptive/adaptive-provider";
 import { DensityControls } from "@/components/adaptive/density-controls";
+import { BreakPrompt } from "@/components/adaptive/break-prompt";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { identity, ready, saveError, retry } = useApp();
   const path = usePathname();
@@ -169,6 +170,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
       )}
       <DensityControls />
+      <BreakPrompt />
       {saveError && (
         <div
           className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-3 text-sm"

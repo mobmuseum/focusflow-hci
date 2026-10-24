@@ -188,6 +188,7 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
     action: z.enum(["start", "snooze", "dismiss", "return"]),
     durationSeconds: z.number().int().nonnegative().max(86400),
   }),
+  entry("break_failed", { code: z.literal("unavailable") }),
   entry("recovery_shown", {
     docId: id,
     paragraphIndex: z.number().int().nonnegative(),

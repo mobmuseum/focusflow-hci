@@ -274,7 +274,7 @@ export function TaskWorkspace({ initialTask }: { initialTask: StudyTask }) {
                   ["running", "paused"].includes(clock.timer.state)
                 }
                 onStart={
-                  policy.timer && clock.ready
+                  policy.timer && clock.ready && !clock.onBreak
                     ? () => {
                         void clock.command("start", step.id).then((started) => {
                           if (started) {

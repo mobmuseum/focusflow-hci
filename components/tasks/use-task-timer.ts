@@ -7,6 +7,7 @@ import {
   taskErrorMessage,
 } from "@/lib/task-client";
 import { track } from "@/lib/telemetry";
+import { useAdaptive } from "@/components/adaptive/adaptive-provider";
 interface TimerResponse {
   timer: TaskTimer | null;
   serverNow: number;
@@ -16,6 +17,7 @@ export function useTaskTimer(
   enabled: boolean,
   refreshKey: number,
 ) {
+  const { onBreak } = useAdaptive().activity;
   const [timer, setTimer] = useState<TaskTimer | null>(null);
   const snapshot = useRef<TaskTimer | null>(null);
   const offset = useRef(0);
@@ -65,15 +67,18 @@ export function useTaskTimer(
     };
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("focus", visible);
+    window.addEventListener("focusflow:timer-updated", visible);
     return () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("focus", visible);
+      window.removeEventListener("focusflow:timer-updated", visible);
     };
   }, [enabled, reload]);
   const command = useCallback(
     async (action: TimerAction["action"], stepId?: string) => {
       if (!enabled || pending.current) return false;
+      if (onBreak && (action === "start" || action === "resume")) return false;
       pending.current = true;
       setBusy(true);
       setError("");
@@ -111,7 +116,7 @@ export function useTaskTimer(
         setBusy(false);
       }
     },
-    [enabled, taskId, adopt],
+    [enabled, taskId, adopt, onBreak],
   );
   const remaining = timer ? remainingAt(timer, now) : 0;
   const finishing = useRef<string | null>(null);
@@ -131,5 +136,5 @@ export function useTaskTimer(
     finishing.current = key;
     void command("finish");
   }, [timer, remaining, enabled, ready, taskId, busy, command]);
-  return { timer, remaining, ready, busy, error, command, reload };
+  return { timer, remaining, ready, busy, error, command, reload, onBreak };
 }

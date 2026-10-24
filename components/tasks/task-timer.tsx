@@ -120,7 +120,10 @@ export function TaskTimerPanel({
               </Button>
             )}
             {state === "paused" && (
-              <Button disabled={busy} onClick={() => void command("resume")}>
+              <Button
+                disabled={busy || clock.onBreak}
+                onClick={() => void command("resume")}
+              >
                 <Icon name="play" />
                 Resume timer
               </Button>
@@ -136,7 +139,7 @@ export function TaskTimerPanel({
             )}
             {(state === "idle" || state === "finished") && next && (
               <Button
-                disabled={busy || !ready}
+                disabled={busy || !ready || clock.onBreak}
                 onClick={() => void command("start", next.id)}
               >
                 <Icon name="play" />

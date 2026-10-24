@@ -49,6 +49,16 @@ export function DensityControls() {
           <div className="flex flex-wrap gap-2">
             <Button
               variant="ghost"
+              data-offer-break
+              disabled={adaptive.activity.onBreak}
+              onClick={() =>
+                window.dispatchEvent(new Event("focusflow:offer-break"))
+              }
+            >
+              Take a break
+            </Button>
+            <Button
+              variant="ghost"
               disabled={
                 adaptive.busy ||
                 adaptive.checkinOpen ||
