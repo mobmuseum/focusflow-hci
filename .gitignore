@@ -35,6 +35,10 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# other
+frontend
+AGENTS.md
+
 # FocusFlow local data, generated assets and browser results
 /.data/
 /test-results/
