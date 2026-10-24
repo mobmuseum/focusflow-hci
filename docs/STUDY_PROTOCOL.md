@@ -57,4 +57,4 @@ Cleanup removes expired study records and shared quiz excerpts without deleting 
 
 Browser telemetry is memory-backed and bounded; offline closure may lose unsent events. Explicit session IDs travel with queued events so late batches cannot be attached to another session. The server rejects unconsented, withdrawn, expired, foreign or incorrectly conditioned uploads. Workload forms, session snapshots and quiz responses are persisted directly in SQLite and do not depend on the telemetry queue succeeding.
 
-Phase 5 still includes a manual screen-reader audit, performance/virtualization work and a small pilot with the final protocol.
+Phase 5 engineering hardening adds native off-screen rendering, deferred bionic formatting, keyboard/focus fixes and production benchmarks. Follow [PHASE_4_5_REVIEW.md](PHASE_4_5_REVIEW.md) for combined verification, a real screen-reader/device review and the pending 3–5-student pilot. Resolve findings before freezing protocol and implementation versions.

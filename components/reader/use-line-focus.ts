@@ -1,9 +1,17 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReadingDocument } from "@/lib/models";
 import { clampFocus, focusUnits } from "@/lib/focus";
 import { track } from "@/lib/telemetry";
 import { useSessionStore } from "@/stores/session";
+import { observeReadingPosition } from "@/components/reader/observe-reading-position";
 export function useLineFocus(
   document: ReadingDocument,
   granularity: "sentence" | "paragraph",
@@ -23,6 +31,7 @@ export function useLineFocus(
     sentenceIndex: 0,
   });
   const [positionError, setPositionError] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
   const activeIndex = Math.max(
     0,
     units.findIndex(
@@ -35,6 +44,50 @@ export function useLineFocus(
   const activeRef = useRef(activeIndex);
   activeRef.current = activeIndex;
   const ignoreObserverUntil = useRef(0);
+  const followScroll = useRef(true);
+  useEffect(() => {
+    if (!enabled) return;
+    const intent = () => {
+      followScroll.current = true;
+      ignoreObserverUntil.current = 0;
+    };
+    const key = (event: KeyboardEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("input, select, textarea, [contenteditable=true]")
+      )
+        return;
+      if (
+        ["PageDown", "PageUp", "Home", "End", " "].includes(event.key) ||
+        (event.target !== container.current &&
+          ["ArrowDown", "ArrowUp"].includes(event.key))
+      )
+        intent();
+    };
+    window.addEventListener("wheel", intent, { passive: true });
+    window.addEventListener("touchmove", intent, { passive: true });
+    window.addEventListener("pointerdown", intent, { passive: true });
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("wheel", intent);
+      window.removeEventListener("touchmove", intent);
+      window.removeEventListener("pointerdown", intent);
+      window.removeEventListener("keydown", key);
+    };
+  }, [enabled]);
+  const previousGranularity = useRef(granularity);
+  useLayoutEffect(() => {
+    if (previousGranularity.current !== granularity && enabled) {
+      followScroll.current = false;
+      ignoreObserverUntil.current = Date.now() + 700;
+      container.current
+        ?.querySelector<HTMLElement>(
+          `[data-focus-index="${activeRef.current}"]`,
+        )
+        ?.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+    previousGranularity.current = granularity;
+  }, [enabled, granularity]);
   useEffect(() => {
     if (enabled)
       useSessionStore
@@ -51,6 +104,7 @@ export function useLineFocus(
     if (!enabled || restored.current || !container.current) return;
     restored.current = true;
     if (initialParagraphIndex > 0) {
+      followScroll.current = false;
       ignoreObserverUntil.current = Date.now() + 700;
       container.current
         .querySelector<HTMLElement>(`[data-focus-index="${activeRef.current}"]`)
@@ -66,12 +120,19 @@ export function useLineFocus(
       const next = clampFocus(index, units.length);
       const unit = units[next];
       if (!enabled || !unit || (next === activeRef.current && !scroll)) return;
-      if (source !== "scroll") ignoreObserverUntil.current = Date.now() + 700;
+      if (source !== "scroll") {
+        followScroll.current = false;
+        ignoreObserverUntil.current = Date.now() + 700;
+      }
       activeRef.current = next;
       setPosition({
         paragraphIndex: unit.paragraphIndex,
         sentenceIndex: unit.sentenceIndex,
       });
+      if (source !== "scroll")
+        setAnnouncement(
+          `${granularity === "paragraph" ? "Paragraph" : "Sentence"} ${next + 1} of ${units.length}`,
+        );
       useSessionStore
         .getState()
         .setPosition(
@@ -134,32 +195,11 @@ export function useLineFocus(
   useEffect(() => {
     if (!enabled || !container.current || !("IntersectionObserver" in window))
       return;
-    const visible = new Map<Element, IntersectionObserverEntry>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) visible.set(entry.target, entry);
-          else visible.delete(entry.target);
-        });
-        if (Date.now() < ignoreObserverUntil.current) return;
-        const nearest = [...visible.values()].sort(
-          (a, b) =>
-            Math.abs(a.boundingClientRect.top - 180) -
-            Math.abs(b.boundingClientRect.top - 180),
-        )[0];
-        if (nearest)
-          move(
-            Number((nearest.target as HTMLElement).dataset.focusIndex),
-            "scroll",
-          );
-      },
-      { rootMargin: "-160px 0px -45% 0px", threshold: [0, 0.15, 0.5, 1] },
-    );
-    container.current
-      .querySelectorAll("[data-focus-index]")
-      .forEach((element) => observer.observe(element));
-    return () => observer.disconnect();
-  }, [enabled, move]);
+    return observeReadingPosition(container.current, granularity, (index) => {
+      if (followScroll.current && Date.now() >= ignoreObserverUntil.current)
+        move(index, "scroll");
+    });
+  }, [enabled, granularity, move]);
   useEffect(() => {
     if (!enabled) return;
     const timeout = setTimeout(() => {
@@ -173,5 +213,5 @@ export function useLineFocus(
     }, 700);
     return () => clearTimeout(timeout);
   }, [document.id, enabled, position.paragraphIndex]);
-  return { container, units, activeIndex, move, positionError };
+  return { container, units, activeIndex, move, positionError, announcement };
 }

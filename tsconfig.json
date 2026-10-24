@@ -18,5 +18,11 @@
     "paths": { "@/*": ["./*"] }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
-  "exclude": ["node_modules", "frontend", "test-results", "playwright-report"]
+  "exclude": [
+    "node_modules",
+    "frontend",
+    "test-results",
+    "playwright-report",
+    ".data"
+  ]
 }

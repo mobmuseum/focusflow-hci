@@ -30,6 +30,30 @@ export function ParticipantStudy({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const root = useRef<HTMLDivElement>(null);
+  const stage = status.enrollment?.withdrawnAt
+    ? "withdrawn"
+    : !status.enrollment
+      ? "consent"
+      : status.session?.status === "assessment"
+        ? `assessment-${!!status.session.tlx}-${status.session.quizScore !== null || status.session.quizSkipped}`
+        : (status.session?.status ?? "ready");
+  const previousStage = useRef(stage);
+  useEffect(() => {
+    if (previousStage.current !== stage) {
+      // A submitted form can unmount its focused button. Restore a meaningful
+      // location, but do not move someone who is reading elsewhere during a poll.
+      const focused = document.activeElement;
+      if (!focused || focused === document.body) {
+        const heading =
+          root.current?.querySelector<HTMLElement>(
+            "#tlx-heading, #quiz-heading",
+          ) ?? root.current?.querySelector<HTMLElement>("h2");
+        heading?.focus();
+      }
+    }
+    previousStage.current = stage;
+  }, [stage]);
   const previousSession = useRef(status.session?.id ?? null);
   useEffect(() => {
     if (previousSession.current && !status.session)
@@ -169,25 +193,29 @@ export function ParticipantStudy({
   const session = status.session;
   if (enrollment?.withdrawnAt)
     return (
-      <section className="panel max-w-3xl p-6">
-        <h2 className="text-xl font-bold">You have withdrawn from the study</h2>
-        <p className="mt-3 leading-relaxed">
-          No further study data will be collected. Your personal documents,
-          tasks and reading preferences remain available.
-        </p>
-        <p className="mt-3 text-sm text-muted-foreground">
-          {status.config.researcherContact}
-        </p>
-        <Link
-          href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center font-semibold text-primary"
-        >
-          Return to my documents
-        </Link>
-      </section>
+      <div ref={root}>
+        <section className="panel max-w-3xl p-6">
+          <h2 tabIndex={-1} className="text-xl font-bold">
+            You have withdrawn from the study
+          </h2>
+          <p className="mt-3 leading-relaxed">
+            No further study data will be collected. Your personal documents,
+            tasks and reading preferences remain available.
+          </p>
+          <p className="mt-3 text-sm text-muted-foreground">
+            {status.config.researcherContact}
+          </p>
+          <Link
+            href="/dashboard"
+            className="mt-4 inline-flex min-h-11 items-center font-semibold text-primary"
+          >
+            Return to my documents
+          </Link>
+        </section>
+      </div>
     );
   return (
-    <div className="space-y-6">
+    <div ref={root} className="space-y-6">
       <p role="status" className="text-sm text-secondary">
         {notice}
       </p>
@@ -208,7 +236,11 @@ export function ParticipantStudy({
             className="panel p-6 sm:p-8"
             aria-labelledby="participation-heading"
           >
-            <h2 id="participation-heading" className="text-xl font-bold">
+            <h2
+              id="participation-heading"
+              tabIndex={-1}
+              className="text-xl font-bold"
+            >
               Your study participation
             </h2>
             <p className="mt-3 break-all text-sm">

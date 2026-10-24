@@ -1,6 +1,6 @@
 # FocusFlow
 
-A neuroinclusive university reading and task app and controlled-study instrument. This checkout implements **Phases 0–4**. The current source of truth is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+A neuroinclusive university reading and task app and controlled-study instrument. This checkout implements **Phases 0–4 and Phase 5 engineering hardening**. Manual assistive-technology/device review, the student pilot and final freeze remain pending. The current source of truth is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Run locally
 
@@ -66,7 +66,9 @@ Keep the key server-side; never use a `NEXT_PUBLIC_` prefix or commit it. Use an
 - Session, raw-event and quiz-response CSVs exclude names, emails, document/task text, question wording and AI text. Exports include workload subscales/Raw TLX, completion denominators/rates, observed focus intervals, event counts and quality indicators. Spreadsheet formulas are escaped. Legacy development telemetry is excluded; withdrawn/expired study records cannot be exported.
 - Course-study consent defaults to a **closed draft**, proposing 90-day retention and deletion on withdrawal. Researchers must review wording/contact/policy before opening enrollment. Withdrawal deletes app-held study records and shared excerpts while preserving personal app data; cleanup also runs on study status/export access. `node scripts/cleanup-study.mjs` supports scheduled cleanup while the app is unused. Downloaded exports require researcher-managed retention/deletion.
 
-Pacing clocks, recent activity counters, active breaks, manual check-in drafts and recovery anchors are session UI state; reloading restarts pacing and clears a pending card/break. Study sessions, saved preferences, workload ratings, cached AI summaries and task timers survive reloads. Manual layout choices take effect immediately even if saving fails; an error identifies a session-only override. Quiet reading without interaction counts for up to two minutes before pacing pauses. Recovery uses the focused unit or nearest visible paragraph; it does not infer which words were actually read. No external database/auth adapter or deployment has been created. A manual screen-reader audit, large-document performance work and the pilot remain Phase 5.
+Pacing clocks, recent activity counters, active breaks, manual check-in drafts and recovery anchors are session UI state; reloading restarts pacing and clears a pending card/break. Study sessions, saved preferences, workload ratings, cached AI summaries and task timers survive reloads. Manual layout choices take effect immediately even if saving fails; an error identifies a session-only override. Quiet reading without interaction counts for up to two minutes before pacing pauses. Recovery uses the focused unit or nearest visible paragraph; it does not infer which words were actually read. No external database/auth adapter or deployment has been created. A real screen-reader/device audit and the student pilot remain pending.
+
+Phase 5 adds native off-screen rendering for large documents, deferred bionic formatting (including chunks of very long paragraphs), nearby sentence observation and faster memory-bounded word segmentation. Full source text remains searchable, selectable and available to assistive technology in both conditions. Keyboard hardening covers skip links, mobile dialog Tab/Escape, retained reading position when changing granularity, study assessment focus and workload descriptions, forced colors, reduced motion, narrow layouts and dynamically measured sticky-header offsets. Background study polling failures no longer interrupt personal reading. No dependencies were added.
 
 ## Checks
 
@@ -107,6 +109,7 @@ See [docs/DESIGN_TOKENS.md](docs/DESIGN_TOKENS.md) for the extracted palette, ty
 | No approval, verification or efficacy badges                                | The mockups' claims were unsupported.                                                                          |
 | Bionic logic precedes import; condition and accessibility implemented early | Explicit session instructions override roadmap order.                                                          |
 | Font files served locally; simple CSS transitions only                      | No font-CDN dependency or decorative animation library is needed.                                              |
+| Native rendering virtualization retains the complete source DOM             | Preserves browser find, copy and assistive-technology reading while deferring off-screen layout/bionic work.   |
 
 The small `@radix-ui/react-slot`, class-variance-authority, clsx and tailwind-merge packages support the planned shadcn/ui primitive. `server-only` enforces server boundaries. No SQLite driver or additional application framework is installed. Patched dependency versions and PostCSS/parser overrides retain Next.js 15 while addressing current audit findings; the lockfile records the exact versions.
 
@@ -128,9 +131,8 @@ The small `@radix-ui/react-slot`, class-variance-authority, clsx and tailwind-me
 
 See [docs/STUDY_PROTOCOL.md](docs/STUDY_PROTOCOL.md) for researcher setup, participant steps, exact metric definitions, retention commands, sources and study limitations. The study uses one assigned condition per participant and participants' own uploads. Assignment is manual; different readings/quizzes/tasks mean condition averages alone cannot establish causation.
 
-## Proposed Phase 5 tasks
+## Combined Phase 4–5 review and remaining pilot
 
-1. Complete a manual keyboard/screen-reader audit and test the final consent and assessment workflow with students.
-2. Measure first reader load and large-document scrolling; implement virtualization without losing focus or recovery anchors.
-3. Pilot the frozen study protocol with 3–5 students, checking quiz quality, participant burden and missing telemetry.
-4. Resolve pilot findings, document the assignment procedure and content/task differences, then freeze the build for the main study.
+Follow [docs/PHASE_4_5_REVIEW.md](docs/PHASE_4_5_REVIEW.md) for the complete review, performance reproduction and pilot checklist. The engineering checks include large-document text/search/selection, all-theme axe scans, keyboard and study flows, plus a production reader-ready budget below two seconds on the documented local benchmark. Raw measurements are in [docs/performance/reader-2026-10-25.json](docs/performance/reader-2026-10-25.json).
+
+Remaining work requires real reviewers/participants: assistive-technology and intended-device checks, a 3–5-student pilot, resolution of findings, then protocol/build freeze. Enrollment/contact wording still needs researcher review before recruitment.

@@ -13,6 +13,25 @@ export function BreakPrompt() {
   const pending = useRef(false);
   const shown = useRef(false);
   const [error, setError] = useState("");
+  const panel = useRef<HTMLElement>(null);
+  const visible =
+    adaptive.enabled && adaptive.working && (open || activity.onBreak);
+  useEffect(() => {
+    if (!visible || !panel.current) return;
+    const element = panel.current;
+    const updateHeight = () =>
+      document.documentElement.style.setProperty(
+        "--break-height",
+        `${Math.ceil(element.getBoundingClientRect().height)}px`,
+      );
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty("--break-height");
+    };
+  }, [visible]);
   useEffect(() => {
     if (
       !adaptive.enabled ||
@@ -103,11 +122,11 @@ export function BreakPrompt() {
       setBusy(false);
     }
   }
-  if (!adaptive.enabled || !adaptive.working || (!open && !activity.onBreak))
-    return null;
+  if (!visible) return null;
   return (
     <aside
-      className="sticky top-[76px] z-30 border-y bg-card px-4 py-3 shadow-calm"
+      ref={panel}
+      className="sticky top-[var(--header-height,76px)] z-30 border-y bg-card px-4 py-3 shadow-calm"
       aria-labelledby="break-heading"
     >
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">

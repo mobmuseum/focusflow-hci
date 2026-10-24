@@ -4,6 +4,7 @@ import type { ReadingDocument } from "@/lib/models";
 import { useSessionStore } from "@/stores/session";
 import { track } from "@/lib/telemetry";
 import { focusUnits } from "@/lib/focus";
+import { observeReadingPosition } from "@/components/reader/observe-reading-position";
 
 export function useReaderRecovery(
   document: ReadingDocument,
@@ -36,42 +37,22 @@ export function useReaderRecovery(
   useEffect(() => {
     if (!enabled || lineFocus || !container.current) return;
     const root = container.current;
-    const visible = new Map<Element, IntersectionObserverEntry>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) visible.set(entry.target, entry);
-          else visible.delete(entry.target);
-        }
-        const nearest = [...visible.values()].sort(
-          (a, b) =>
-            Math.abs(a.boundingClientRect.top - 180) -
-            Math.abs(b.boundingClientRect.top - 180),
-        )[0];
-        if (Date.now() < ignoreObserverUntil.current) return;
-        const index = nearest
-          ? Number((nearest.target as HTMLElement).dataset.paragraphIndex)
-          : -1;
-        if (
-          index >= 0 &&
-          (useSessionStore.getState().paragraphIndex !== index ||
-            useSessionStore.getState().granularity !== "paragraph")
-        ) {
-          useSessionStore.getState().setPosition(document.id, index);
-          track("reader_position_changed", {
-            docId: document.id,
-            index,
-            granularity: "paragraph",
-            source: "scroll",
-          });
-        }
-      },
-      { rootMargin: "-160px 0px -45% 0px", threshold: [0, 0.5, 1] },
-    );
-    root
-      .querySelectorAll("[data-paragraph-index]")
-      .forEach((element) => observer.observe(element));
-    return () => observer.disconnect();
+    return observeReadingPosition(root, "paragraph", (index) => {
+      if (Date.now() < ignoreObserverUntil.current) return;
+      if (
+        index >= 0 &&
+        (useSessionStore.getState().paragraphIndex !== index ||
+          useSessionStore.getState().granularity !== "paragraph")
+      ) {
+        useSessionStore.getState().setPosition(document.id, index);
+        track("reader_position_changed", {
+          docId: document.id,
+          index,
+          granularity: "paragraph",
+          source: "scroll",
+        });
+      }
+    });
   }, [document.id, enabled, lineFocus, container]);
   useEffect(() => {
     if (

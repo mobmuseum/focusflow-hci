@@ -18,6 +18,7 @@ export function TasksHome({ tasks }: { tasks: StudyTask[] }) {
   return (
     <main
       id="main-content"
+      tabIndex={-1}
       className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 lg:px-10"
     >
       <header className="mb-8">

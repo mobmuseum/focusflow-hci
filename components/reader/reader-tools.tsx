@@ -10,7 +10,7 @@ export function ReaderTools({ children }: { children: React.ReactNode }) {
   return (
     <>
       <aside
-        className="hidden space-y-4 lg:sticky lg:top-24 lg:block lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
+        className="hidden space-y-4 lg:sticky lg:top-[calc(var(--sticky-height,76px)+1rem)] lg:block lg:max-h-[calc(100dvh-var(--sticky-height,76px)-2rem)] lg:overflow-y-auto lg:p-1"
         aria-label="Reading tools"
       >
         <section className="panel p-5">
@@ -46,6 +46,31 @@ export function ReaderTools({ children }: { children: React.ReactNode }) {
         ref={modal}
         aria-labelledby={title}
         className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border bg-card p-6 text-foreground shadow-calm backdrop:bg-black/40"
+        onKeyDown={(event) => {
+          if (event.key !== "Tab") return;
+          const controls = [
+            ...event.currentTarget.querySelectorAll<HTMLElement>(
+              "button, input, select, textarea, a[href], [tabindex]",
+            ),
+          ].filter(
+            (element) =>
+              element.tabIndex >= 0 &&
+              !element.matches(":disabled") &&
+              element.getClientRects().length > 0,
+          );
+          const first = controls[0];
+          const last = controls.at(-1);
+          if (
+            event.shiftKey &&
+            (event.target === first || event.target === event.currentTarget)
+          ) {
+            event.preventDefault();
+            last?.focus();
+          } else if (!event.shiftKey && event.target === last) {
+            event.preventDefault();
+            first?.focus();
+          }
+        }}
         onClose={() => {
           setOpen(false);
           track("reader_tools_toggled", { open: false });

@@ -276,6 +276,17 @@ for (const condition of ["baseline", "focusflow"] as const)
         }),
       ).toBeVisible();
       await accessible(page);
+      await expect(
+        page.getByRole("heading", {
+          name: "Post-session workload · Raw TLX",
+          exact: true,
+        }),
+      ).toBeFocused();
+      await expect(
+        page.getByRole("combobox", { name: "Performance", exact: true }),
+      ).toHaveAccessibleDescription(
+        /How successful.*0 = Perfect.*100 = Failure/i,
+      );
       for (const label of [
         "Mental demand",
         "Physical demand",
@@ -294,6 +305,12 @@ for (const condition of ["baseline", "focusflow"] as const)
       await page
         .getByRole("button", { name: "Submit workload ratings", exact: true })
         .click();
+      await expect(
+        page.getByRole("heading", {
+          name: "Reading comprehension",
+          exact: true,
+        }),
+      ).toBeFocused();
       for (let index = 0; index < 5; index++)
         await page
           .getByRole("radio", {
@@ -310,6 +327,12 @@ for (const condition of ["baseline", "focusflow"] as const)
           exact: true,
         }),
       ).toBeVisible();
+      await expect(
+        page.getByRole("heading", {
+          name: "Your study participation",
+          exact: true,
+        }),
+      ).toBeFocused();
       await research
         .getByRole("button", { name: "Refresh study data", exact: true })
         .click();

@@ -7,6 +7,7 @@ export default async function LoginPage() {
   return (
     <main
       id="main-content"
+      tabIndex={-1}
       className="mx-auto grid min-h-screen max-w-6xl items-center gap-12 px-6 py-12 lg:grid-cols-2 lg:px-10"
     >
       <section>

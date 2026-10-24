@@ -7,7 +7,11 @@ export default async function ResearcherPage() {
   const identity = await requirePageIdentity();
   if (!isResearcher(identity.userId)) notFound();
   return (
-    <main id="main-content" className="mx-auto max-w-6xl px-4 py-8 sm:px-8">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto max-w-6xl px-4 py-8 sm:px-8"
+    >
       <Link
         href="/study"
         className="inline-flex min-h-11 items-center text-sm font-semibold text-primary"

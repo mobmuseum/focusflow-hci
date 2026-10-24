@@ -25,9 +25,25 @@ export function bionic(text: string, intensity = 0.45): BionicSegment[] {
   for (const match of text.matchAll(latinWord)) {
     append(text.slice(cursor, match.index), false);
     const word = match[0];
-    const letters = [...graphemes.segment(word)];
-    const count = Math.max(1, Math.ceil(letters.length * amount));
-    const cut = letters[count]?.index ?? word.length;
+    let cut: number;
+    if (/^[A-Za-z'’]+$/u.test(word)) {
+      // Common words (and very long unbroken tokens) need no grapheme objects.
+      cut = Math.max(1, Math.ceil(word.length * amount));
+    } else {
+      const parts = graphemes.segment(word);
+      const iterator = parts[Symbol.iterator]();
+      let length = 0;
+      while (!iterator.next().done) length++;
+      const count = Math.max(1, Math.ceil(length * amount));
+      let index = 0;
+      cut = word.length;
+      for (const part of parts) {
+        if (index++ === count) {
+          cut = part.index;
+          break;
+        }
+      }
+    }
     append(word.slice(0, cut), true);
     append(word.slice(cut), false);
     cursor = match.index + word.length;

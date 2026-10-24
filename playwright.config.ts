@@ -26,9 +26,10 @@ export default defineConfig({
     process.env.PLAYWRIGHT_EXTERNAL_SERVER === "true"
       ? undefined
       : {
-          command: "npm run dev -- --hostname 127.0.0.1 --port 3100",
+          command:
+            "node --experimental-strip-types scripts/playwright-server.mjs",
           url: "http://127.0.0.1:3100/login",
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer: false,
           timeout: 120000,
           env: {
             FOCUSFLOW_DB_PATH: testDatabase,

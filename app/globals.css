@@ -40,6 +40,9 @@
     --tint: 232 100% 97%;
     --radius-card: 16px;
     --radius-control: 8px;
+    --sticky-height: calc(
+      var(--header-height, 76px) + var(--break-height, 0px)
+    );
   }
   [data-theme="dark"] {
     color-scheme: dark;
@@ -77,11 +80,21 @@
     @apply border-border;
   }
   html {
-    scroll-padding-top: 7rem;
+    scroll-padding-top: calc(var(--sticky-height, 76px) + 1rem);
+    scrollbar-gutter: stable;
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     margin: 0;
+  }
+  main {
+    scroll-margin-top: 1rem;
+  }
+  :where(button, a, input, textarea, select, summary, [tabindex]) {
+    scroll-margin-block: 1rem 6rem;
+  }
+  summary {
+    border-radius: var(--radius-control);
   }
   button,
   input,
@@ -128,6 +141,12 @@
     :focus-visible {
       outline-color: Highlight;
     }
+    [aria-pressed="true"],
+    [aria-checked="true"],
+    [aria-current="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
   }
 }
 @layer components {
@@ -146,5 +165,19 @@
     line-height: var(--reader-line-height, 1.8);
     letter-spacing: var(--reader-spacing, 0.25px);
     overflow-wrap: anywhere;
+  }
+  /* Native rendering virtualization retains find, copy and screen-reader access. */
+  .reader-virtual-block {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto
+      calc(var(--paragraph-lines, 4) * 1lh + 1.5rem);
+  }
+  .reader-virtual-block:focus-within {
+    content-visibility: visible;
+  }
+  @media print {
+    .reader-virtual-block {
+      content-visibility: visible;
+    }
   }
 }

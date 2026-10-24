@@ -6,7 +6,11 @@ import { ParticipantStudy } from "@/components/study/participant-study";
 export default async function StudyPage() {
   const identity = await requirePageIdentity();
   return (
-    <main id="main-content" className="mx-auto max-w-5xl px-4 py-8 sm:px-8">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto max-w-5xl px-4 py-8 sm:px-8"
+    >
       <p className="eyebrow text-secondary">Your choice, your pace</p>
       <h1 className="mt-3 text-3xl font-bold">Study participation</h1>
       <p className="my-5 text-muted-foreground">

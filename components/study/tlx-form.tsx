@@ -38,7 +38,7 @@ export function TlxForm({ sessionId }: { sessionId: string }) {
   }
   return (
     <section className="panel p-6 sm:p-8" aria-labelledby="tlx-heading">
-      <h2 id="tlx-heading" className="text-xl font-bold">
+      <h2 id="tlx-heading" tabIndex={-1} className="text-xl font-bold">
         Post-session workload · Raw TLX
       </h2>
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
@@ -53,13 +53,17 @@ export function TlxForm({ sessionId }: { sessionId: string }) {
               <span className="block font-semibold">
                 {tlxLabels[item].title}
               </span>
-              <span className="mt-1 block text-muted-foreground">
+              <span
+                id={`tlx-${item}-question`}
+                className="mt-1 block text-muted-foreground"
+              >
                 {tlxLabels[item].question}
               </span>
               <select
                 className="field mt-3 max-w-sm"
                 required
                 aria-label={tlxLabels[item].title}
+                aria-describedby={`tlx-${item}-question tlx-${item}-scale`}
                 value={ratings[item] ?? ""}
                 onChange={(event) =>
                   setRatings({ ...ratings, [item]: Number(event.target.value) })
@@ -81,7 +85,10 @@ export function TlxForm({ sessionId }: { sessionId: string }) {
                   ),
                 )}
               </select>
-              <span className="mt-2 block text-xs text-muted-foreground">
+              <span
+                id={`tlx-${item}-scale`}
+                className="mt-2 block text-xs text-muted-foreground"
+              >
                 0 = {tlxLabels[item].low} · 100 = {tlxLabels[item].high}
               </span>
             </label>

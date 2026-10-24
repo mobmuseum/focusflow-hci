@@ -10,7 +10,11 @@ export default async function Dashboard() {
   const documents = repository.listDocuments(identity.userId);
   const tasks = taskRepository.list(identity.userId);
   return (
-    <main id="main-content" className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto max-w-6xl px-4 py-10 sm:px-8"
+    >
       <section className="panel px-6 py-8 sm:p-10">
         <p className="eyebrow flex items-center gap-2 text-secondary">
           <Icon name="sun" />A calm place to begin

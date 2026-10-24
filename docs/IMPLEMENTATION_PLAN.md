@@ -2,7 +2,7 @@
 
 ## Accepted implementation decisions (24 October 2026)
 
-- Phases 0–4 are implemented. Phase 4 retains the reading, task and adaptive modules; Phase 5 hardening and the pilot remain future work. Validate and commit each implementation step.
+- Phases 0–4 and Phase 5 engineering hardening are implemented. A real assistive-technology/target-device review, the 3–5-student pilot and final freeze remain pending. Use `docs/PHASE_4_5_REVIEW.md` for the combined review. Validate and commit each implementation step.
 - Use SQLite for local development, with Node's built-in `node:sqlite` and a repository interface. No Supabase credentials or external database are required. All queries must enforce user ownership; SQLite has no row-level security.
 - Local accounts use salted scrypt password hashes and opaque, hashed, expiring session tokens in HttpOnly cookies. Device-only accounts are also available.
 - Participant conditions, privacy-safe telemetry, and accessibility are foundational, even though later phases below describe their broader study workflows.
@@ -20,6 +20,7 @@
 - Phase 4 study decisions (25 October 2026): one researcher-assigned condition per participant, participants' own uploads, and the unweighted six-rating Raw TLX form after explicitly finished study sessions. Measurement and reviewed comprehension quizzes are available in both conditions.
 - The user authorized drafting course-study consent and privacy information. The editable draft proposes 90-day retention and deletion of app-held study records on withdrawal, and explains Google processing and researcher review of a selected upload excerpt. Enrollment starts closed and requires researcher review/publication; no approval or diagnosis claims are made.
 - Researcher roles are granted/revoked through a local command, never participant-controlled APIs. Only explicit consented study sessions enter research exports; legacy development events are excluded. Research CSVs use pseudonymous participant IDs and exclude account identity and document/task text.
+- Phase 5 uses native rendering virtualization (`content-visibility: auto`) and deferred bionic enhancement, retaining complete text for find, selection and assistive technology in both conditions. The local production reader-ready benchmark meets the two-second budget; this is not an intended-device guarantee. A real screen-reader/zoom/device review, 3–5-student pilot and final freeze remain explicit review gates.
 
 The original roadmap follows; these accepted decisions override conflicting details.
 

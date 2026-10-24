@@ -24,6 +24,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const focused =
     conditionPolicy(identity.participant.condition).focusMode && focusMode;
   const previousPath = useRef(path);
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!header.current) return;
+    const element = header.current;
+    const updateHeight = () =>
+      document.documentElement.style.setProperty(
+        "--header-height",
+        `${Math.ceil(element.getBoundingClientRect().height)}px`,
+      );
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [focused, minimal]);
   useEffect(() => {
     if (previousPath.current !== path && useSessionStore.getState().focusMode)
       changeFocusMode(
@@ -70,7 +84,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       {focused || minimal ? (
-        <header className="sticky top-0 z-40 border-b bg-background">
+        <header
+          ref={header}
+          className="sticky top-0 z-40 border-b bg-background"
+        >
           <div className="mx-auto flex min-h-[76px] max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
             <span className="font-bold text-primary">
               FocusFlow · {focused ? "Focus mode" : "Minimal layout"}
@@ -95,7 +112,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
       ) : (
-        <header className="sticky top-0 z-40 border-b bg-background">
+        <header
+          ref={header}
+          className="sticky top-0 z-40 border-b bg-background"
+        >
           <div className="mx-auto flex min-h-[76px] max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-8 lg:px-10">
             <Link
               href="/dashboard"
@@ -108,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
             <nav
               aria-label="Main navigation"
-              className="order-3 flex w-full items-center gap-6 text-sm sm:order-none sm:w-auto sm:flex-1 sm:pl-4"
+              className="order-3 flex w-full flex-wrap items-center gap-x-5 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1 sm:pl-4"
             >
               <Link
                 href="/dashboard"

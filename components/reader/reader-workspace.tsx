@@ -37,6 +37,7 @@ export function ReaderWorkspace({
   return (
     <main
       id="main-content"
+      tabIndex={-1}
       className="mx-auto max-w-[1440px] px-4 py-6 pb-28 sm:px-8 lg:px-10 lg:py-8"
     >
       {!focused && (

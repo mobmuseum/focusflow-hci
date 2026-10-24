@@ -39,6 +39,7 @@ export function SimplificationCard({
         <p
           aria-live="polite"
           aria-atomic="false"
+          aria-busy={result.busy}
           className="whitespace-pre-wrap"
         >
           {result.output ||
@@ -52,6 +53,13 @@ export function SimplificationCard({
           {result.error}
         </p>
       )}
+      <p className="sr-only" role="status">
+        {result.busy
+          ? "Simplification in progress."
+          : result.output && !result.error
+            ? "Simplification ready."
+            : ""}
+      </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button
           variant="ghost"

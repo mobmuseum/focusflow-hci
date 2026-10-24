@@ -143,6 +143,7 @@ export function TaskWorkspace({ initialTask }: { initialTask: StudyTask }) {
   return (
     <main
       id="main-content"
+      tabIndex={-1}
       className={cn(
         "mx-auto px-4 py-8 sm:px-8",
         compact || !policy.timer ? "max-w-5xl" : "max-w-[1440px]",

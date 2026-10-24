@@ -55,9 +55,17 @@ export function StudyProvider({
       window.location.reload();
   }
   async function refresh() {
-    const response = await fetch("/api/study", { cache: "no-store" });
-    if (!response.ok) return;
-    adopt((await response.json()) as StudyStatus);
+    try {
+      const response = await fetch("/api/study", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) return;
+      adopt((await response.json()) as StudyStatus);
+    } catch {
+      // Offline polling must not interrupt personal reading or discard form
+      // drafts. Explicit study mutations still report their own save failures.
+    }
   }
   useEffect(() => {
     setTelemetryClock(initialStatus.serverNow);

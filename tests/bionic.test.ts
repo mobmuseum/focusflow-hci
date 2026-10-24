@@ -45,4 +45,18 @@ describe("bionic reading segments", () => {
     for (const intensity of [0, 0.1, 0.45, 0.8, 1])
       expect(restore(text, intensity)).toBe(text);
   });
+  it("handles an import-sized unbroken token with only two output segments", () => {
+    const text = "a".repeat(1_000_000);
+    const segments = bionic(text, 0.45);
+    expect(segments).toHaveLength(2);
+    expect(segments[0]).toEqual({ text: "a".repeat(450_000), bold: true });
+    expect(segments.map((segment) => segment.text).join("")).toBe(text);
+  });
+  it("counts combining sequences as graphemes in a long Latin token", () => {
+    const text = "e\u0301".repeat(10000);
+    expect(bionic(text, 0.25)).toEqual([
+      { text: "e\u0301".repeat(2500), bold: true },
+      { text: "e\u0301".repeat(7500), bold: false },
+    ]);
+  });
 });

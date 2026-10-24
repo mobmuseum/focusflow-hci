@@ -93,7 +93,7 @@ export function DensityControls() {
               <summary className="flex min-h-11 cursor-pointer items-center rounded-md border px-3 text-sm font-semibold">
                 Why this layout?
               </summary>
-              <div className="absolute right-0 z-50 mt-2 w-[min(320px,85vw)] rounded-lg border bg-card p-4 text-sm shadow-calm">
+              <div className="absolute left-0 z-50 mt-2 w-[min(320px,85vw)] rounded-lg border bg-card p-4 text-sm shadow-calm sm:left-auto sm:right-0">
                 <p>
                   {adaptive.preferences.mode === "automatic"
                     ? "Automatic changes are on."

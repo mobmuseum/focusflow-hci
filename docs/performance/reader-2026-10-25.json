@@ -1,0 +1,478 @@
+{
+  "schemaVersion": 1,
+  "verification": {
+    "lint": "passed",
+    "typecheck": "passed",
+    "formatting": "passed",
+    "unitAndApiTestsPassed": 96,
+    "unitAndApiTestFiles": 25,
+    "playwrightFlowsPassed": 31,
+    "productionBuild": "passed",
+    "performanceSamplesPassed": 18,
+    "readerReadyBudgetMs": 2000,
+    "manualAssistiveTechnologyReview": "pending",
+    "intendedDevicePerformance": "pending",
+    "studentPilotAndFreeze": "pending"
+  },
+  "localDate": "2026-10-25",
+  "baselineCommit": "71999be",
+  "candidate": "Phase 5 engineering changes committed with this report",
+  "hardware": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13620H",
+    "logicalCpus": 16,
+    "memoryGiB": 16
+  },
+  "limitations": [
+    "Authenticated local production build, loopback, no CPU/network throttling; shared assets warmed by the dashboard; reader assets warm after the first visit.",
+    "Three hard navigations per case; ready includes hydration and two animation frames, not completion of deferred off-screen formatting.",
+    "Synthetic content only. Import/extraction, AI latency, remote networks, cold-cache and intended-device testing are excluded.",
+    "Native rendering virtualization preserves all source DOM; DOM size can grow as bionic formatting is revealed.",
+    "First-contentful-paint value 0 in a baseline sample means no paint entry was observed at capture time, not an instantaneous paint."
+  ],
+  "comparison": [
+    {
+      "fixture": "20-page",
+      "characters": 67290,
+      "paragraphs": 100,
+      "bionic": false,
+      "beforeReadyMs": {
+        "min": 96,
+        "median": 101,
+        "max": 231
+      },
+      "afterReadyMs": {
+        "min": 108,
+        "median": 115,
+        "max": 155
+      },
+      "medianSpeedup": 0.88,
+      "budgetMs": 2000,
+      "passed": true
+    },
+    {
+      "fixture": "20-page",
+      "characters": 67290,
+      "paragraphs": 100,
+      "bionic": true,
+      "beforeReadyMs": {
+        "min": 404,
+        "median": 422,
+        "max": 430
+      },
+      "afterReadyMs": {
+        "min": 115,
+        "median": 115,
+        "max": 117
+      },
+      "medianSpeedup": 3.67,
+      "budgetMs": 2000,
+      "passed": true
+    },
+    {
+      "fixture": "large",
+      "characters": 838891,
+      "paragraphs": 1000,
+      "bionic": false,
+      "beforeReadyMs": {
+        "min": 391,
+        "median": 520,
+        "max": 541
+      },
+      "afterReadyMs": {
+        "min": 282,
+        "median": 301,
+        "max": 307
+      },
+      "medianSpeedup": 1.73,
+      "budgetMs": 2000,
+      "passed": true
+    },
+    {
+      "fixture": "large",
+      "characters": 838891,
+      "paragraphs": 1000,
+      "bionic": true,
+      "beforeReadyMs": {
+        "min": 4599,
+        "median": 4708,
+        "max": 4839
+      },
+      "afterReadyMs": {
+        "min": 308,
+        "median": 323,
+        "max": 401
+      },
+      "medianSpeedup": 14.58,
+      "budgetMs": 2000,
+      "passed": true
+    },
+    {
+      "fixture": "long-paragraph",
+      "characters": 907510,
+      "paragraphs": 1,
+      "bionic": false,
+      "beforeReadyMs": {
+        "min": 502,
+        "median": 563,
+        "max": 597
+      },
+      "afterReadyMs": {
+        "min": 494,
+        "median": 532,
+        "max": 533
+      },
+      "medianSpeedup": 1.06,
+      "budgetMs": 2000,
+      "passed": true
+    },
+    {
+      "fixture": "long-paragraph",
+      "characters": 907510,
+      "paragraphs": 1,
+      "bionic": true,
+      "beforeReadyMs": {
+        "min": 7280,
+        "median": 7376,
+        "max": 8399
+      },
+      "afterReadyMs": {
+        "min": 642,
+        "median": 648,
+        "max": 724
+      },
+      "medianSpeedup": 11.38,
+      "budgetMs": 2000,
+      "passed": true
+    }
+  ],
+  "before": {
+    "measuredAt": "2026-10-24T20:46:48.600Z",
+    "browser": "156.0.4314.42",
+    "node": "v24.11.1",
+    "conditions": "Production build, loopback, 1440x1000, no CPU/network throttling, three hard navigations per fixture; browser cache warmed after first navigation. Ready includes hydration and two animation frames.",
+    "reports": [
+      {
+        "fixture": "20-page",
+        "characters": 67290,
+        "paragraphs": 100,
+        "bionic": false,
+        "samples": [
+          {
+            "readerReadyMs": 231,
+            "firstContentfulPaintMs": 0,
+            "domElements": 457,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 96,
+            "firstContentfulPaintMs": 68,
+            "domElements": 459,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 101,
+            "firstContentfulPaintMs": 68,
+            "domElements": 459,
+            "bionicElements": 0
+          }
+        ]
+      },
+      {
+        "fixture": "20-page",
+        "characters": 67290,
+        "paragraphs": 100,
+        "bionic": true,
+        "samples": [
+          {
+            "readerReadyMs": 430,
+            "firstContentfulPaintMs": 240,
+            "domElements": 21458,
+            "bionicElements": 10500
+          },
+          {
+            "readerReadyMs": 422,
+            "firstContentfulPaintMs": 236,
+            "domElements": 21458,
+            "bionicElements": 10500
+          },
+          {
+            "readerReadyMs": 404,
+            "firstContentfulPaintMs": 212,
+            "domElements": 21458,
+            "bionicElements": 10500
+          }
+        ]
+      },
+      {
+        "fixture": "large",
+        "characters": 838891,
+        "paragraphs": 1000,
+        "bionic": false,
+        "samples": [
+          {
+            "readerReadyMs": 391,
+            "firstContentfulPaintMs": 168,
+            "domElements": 2259,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 541,
+            "firstContentfulPaintMs": 192,
+            "domElements": 2259,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 520,
+            "firstContentfulPaintMs": 208,
+            "domElements": 2259,
+            "bionicElements": 0
+          }
+        ]
+      },
+      {
+        "fixture": "large",
+        "characters": 838891,
+        "paragraphs": 1000,
+        "bionic": true,
+        "samples": [
+          {
+            "readerReadyMs": 4708,
+            "firstContentfulPaintMs": 1560,
+            "domElements": 264258,
+            "bionicElements": 131000
+          },
+          {
+            "readerReadyMs": 4599,
+            "firstContentfulPaintMs": 1340,
+            "domElements": 264258,
+            "bionicElements": 131000
+          },
+          {
+            "readerReadyMs": 4839,
+            "firstContentfulPaintMs": 1476,
+            "domElements": 264258,
+            "bionicElements": 131000
+          }
+        ]
+      },
+      {
+        "fixture": "long-paragraph",
+        "characters": 907510,
+        "paragraphs": 1,
+        "bionic": false,
+        "samples": [
+          {
+            "readerReadyMs": 502,
+            "firstContentfulPaintMs": 260,
+            "domElements": 262,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 563,
+            "firstContentfulPaintMs": 264,
+            "domElements": 262,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 597,
+            "firstContentfulPaintMs": 292,
+            "domElements": 262,
+            "bionicElements": 0
+          }
+        ]
+      },
+      {
+        "fixture": "long-paragraph",
+        "characters": 907510,
+        "paragraphs": 1,
+        "bionic": true,
+        "samples": [
+          {
+            "readerReadyMs": 8399,
+            "firstContentfulPaintMs": 1644,
+            "domElements": 286263,
+            "bionicElements": 143001
+          },
+          {
+            "readerReadyMs": 7376,
+            "firstContentfulPaintMs": 1572,
+            "domElements": 286263,
+            "bionicElements": 143001
+          },
+          {
+            "readerReadyMs": 7280,
+            "firstContentfulPaintMs": 1584,
+            "domElements": 286263,
+            "bionicElements": 143001
+          }
+        ]
+      }
+    ]
+  },
+  "after": {
+    "measuredAt": "2026-10-24T21:20:24.138Z",
+    "browser": "156.0.4314.42",
+    "node": "v24.11.1",
+    "conditions": "Production build, loopback, 1440x1000, no CPU/network throttling, three hard navigations per fixture; browser cache warmed after first navigation. Ready includes hydration and two animation frames.",
+    "reports": [
+      {
+        "fixture": "20-page",
+        "characters": 67290,
+        "paragraphs": 100,
+        "bionic": false,
+        "samples": [
+          {
+            "readerReadyMs": 155,
+            "firstContentfulPaintMs": 108,
+            "domElements": 458,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 115,
+            "firstContentfulPaintMs": 72,
+            "domElements": 460,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 108,
+            "firstContentfulPaintMs": 60,
+            "domElements": 460,
+            "bionicElements": 0
+          }
+        ]
+      },
+      {
+        "fixture": "20-page",
+        "characters": 67290,
+        "paragraphs": 100,
+        "bionic": true,
+        "samples": [
+          {
+            "readerReadyMs": 115,
+            "firstContentfulPaintMs": 68,
+            "domElements": 880,
+            "bionicElements": 420
+          },
+          {
+            "readerReadyMs": 117,
+            "firstContentfulPaintMs": 76,
+            "domElements": 880,
+            "bionicElements": 420
+          },
+          {
+            "readerReadyMs": 115,
+            "firstContentfulPaintMs": 60,
+            "domElements": 880,
+            "bionicElements": 420
+          }
+        ]
+      },
+      {
+        "fixture": "large",
+        "characters": 838891,
+        "paragraphs": 1000,
+        "bionic": false,
+        "samples": [
+          {
+            "readerReadyMs": 307,
+            "firstContentfulPaintMs": 156,
+            "domElements": 2260,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 282,
+            "firstContentfulPaintMs": 124,
+            "domElements": 2260,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 301,
+            "firstContentfulPaintMs": 144,
+            "domElements": 2260,
+            "bionicElements": 0
+          }
+        ]
+      },
+      {
+        "fixture": "large",
+        "characters": 838891,
+        "paragraphs": 1000,
+        "bionic": true,
+        "samples": [
+          {
+            "readerReadyMs": 308,
+            "firstContentfulPaintMs": 148,
+            "domElements": 2653,
+            "bionicElements": 393
+          },
+          {
+            "readerReadyMs": 323,
+            "firstContentfulPaintMs": 172,
+            "domElements": 2653,
+            "bionicElements": 393
+          },
+          {
+            "readerReadyMs": 401,
+            "firstContentfulPaintMs": 152,
+            "domElements": 2653,
+            "bionicElements": 393
+          }
+        ]
+      },
+      {
+        "fixture": "long-paragraph",
+        "characters": 907510,
+        "paragraphs": 1,
+        "bionic": false,
+        "samples": [
+          {
+            "readerReadyMs": 533,
+            "firstContentfulPaintMs": 248,
+            "domElements": 263,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 494,
+            "firstContentfulPaintMs": 204,
+            "domElements": 263,
+            "bionicElements": 0
+          },
+          {
+            "readerReadyMs": 532,
+            "firstContentfulPaintMs": 220,
+            "domElements": 263,
+            "bionicElements": 0
+          }
+        ]
+      },
+      {
+        "fixture": "long-paragraph",
+        "characters": 907510,
+        "paragraphs": 1,
+        "bionic": true,
+        "samples": [
+          {
+            "readerReadyMs": 642,
+            "firstContentfulPaintMs": 200,
+            "domElements": 1397,
+            "bionicElements": 756
+          },
+          {
+            "readerReadyMs": 648,
+            "firstContentfulPaintMs": 220,
+            "domElements": 1397,
+            "bionicElements": 756
+          },
+          {
+            "readerReadyMs": 724,
+            "firstContentfulPaintMs": 240,
+            "domElements": 1397,
+            "bionicElements": 756
+          }
+        ]
+      }
+    ]
+  }
+}

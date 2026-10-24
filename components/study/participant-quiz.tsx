@@ -66,7 +66,7 @@ export function ParticipantQuiz({ sessionId }: { sessionId: string }) {
   }
   return (
     <section className="panel p-6 sm:p-8" aria-labelledby="quiz-heading">
-      <h2 id="quiz-heading" className="text-xl font-bold">
+      <h2 id="quiz-heading" tabIndex={-1} className="text-xl font-bold">
         Reading comprehension
       </h2>
       <p className="mt-3 text-sm text-muted-foreground">

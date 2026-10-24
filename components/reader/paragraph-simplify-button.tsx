@@ -28,7 +28,7 @@ export function ParagraphSimplifyButton({
         variant="outline"
         aria-label={label}
         disabled={busy || tooLong}
-        className="sticky top-40 h-11 w-11 border-primary bg-tint px-0 text-primary hover:bg-muted sm:top-24"
+        className="sticky top-[calc(var(--sticky-height,76px)+1rem)] h-11 w-11 border-primary bg-tint px-0 text-primary hover:bg-muted"
         onClick={onSimplify}
       >
         <Icon name="spark" />
