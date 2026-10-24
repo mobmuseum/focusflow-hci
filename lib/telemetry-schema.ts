@@ -193,11 +193,12 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
     docId: id,
     paragraphIndex: z.number().int().nonnegative(),
     sentenceIndex: z.number().int().nonnegative(),
+    granularity: z.enum(["sentence", "paragraph"]),
     reason: z.enum(["break", "away"]),
   }),
   entry("recovery_action", {
     docId: id,
-    action: z.enum(["resume", "previous", "dismiss"]),
+    action: z.enum(["resume", "previous", "dismiss", "original", "view"]),
   }),
   entry("summary_requested", { docId: id }),
   entry("summary_completed", { docId: id, cached: z.boolean() }),

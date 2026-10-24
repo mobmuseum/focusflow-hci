@@ -27,4 +27,29 @@ export function migrateDatabase(db: DatabaseSync) {
       throw error;
     }
   }
+  if (version < 3) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      // Older unit fixtures may contain only task tables.
+      const summaries = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='summaries'",
+        )
+        .get();
+      if (summaries) {
+        const columns = db.prepare("PRAGMA table_info(summaries)").all();
+        if (!columns.some((column) => column.name === "input_hash"))
+          db.exec("ALTER TABLE summaries ADD COLUMN input_hash TEXT");
+        if (!columns.some((column) => column.name === "expires_at"))
+          db.exec("ALTER TABLE summaries ADD COLUMN expires_at INTEGER");
+        db.exec(
+          "CREATE UNIQUE INDEX IF NOT EXISTS summaries_user_hash ON summaries(user_id,input_hash)",
+        );
+      }
+      db.exec("PRAGMA user_version = 3; COMMIT;");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
 }

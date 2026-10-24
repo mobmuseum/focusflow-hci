@@ -13,7 +13,8 @@ import { ReadingContent } from "@/components/reader/reading-content";
 import { Icon } from "@/components/ui/icon";
 import { useSessionStore } from "@/stores/session";
 import { FocusModeToggle } from "@/components/focus-mode-toggle";
-import { useAdaptive } from "@/components/adaptive/adaptive-provider";
+import { useDensity } from "@/components/adaptive/adaptive-provider";
+import { ReadingRecovery } from "@/components/reader/recovery-card";
 export function ReaderWorkspace({
   document,
   initialParagraphIndex = 0,
@@ -25,7 +26,7 @@ export function ReaderWorkspace({
   const policy = conditionPolicy(identity.participant.condition);
   const focusMode = useSessionStore((state) => state.focusMode);
   const focused = policy.focusMode && focusMode;
-  const { density } = useAdaptive();
+  const density = useDensity();
   const opened = useRef("");
   useEffect(() => {
     if (opened.current !== document.id) {
@@ -53,6 +54,7 @@ export function ReaderWorkspace({
           <FocusModeToggle page="reader" />
         </div>
       )}
+      <ReadingRecovery document={document} />
       <div
         className={
           policy.typography && !focused && density === "full"

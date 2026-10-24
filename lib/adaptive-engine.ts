@@ -67,7 +67,7 @@ export const densityExplanations: Record<DensityReason, string> = {
   low_workload: "Your recent ratings are 1 or 2, so Full is suggested.",
   idle: "No interaction for two minutes suggests trying Reduced. Quiet reading can look like inactivity.",
   switching:
-    "Three or more returns away from the tab in five minutes suggests trying Reduced.",
+    "Three or more departures from the tab in five minutes suggests trying Reduced.",
   reversals:
     "Six or more scroll direction changes in five minutes suggests trying Reduced. Rereading can be intentional.",
   steady: "No recent workload or activity rule suggests reducing the layout.",

@@ -1,6 +1,6 @@
 # FocusFlow
 
-A neuroinclusive university reading and task app and controlled-study instrument. This checkout implements **Phases 0–2**. The current source of truth is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+A neuroinclusive university reading and task app and controlled-study instrument. This checkout implements **Phases 0–3**. The current source of truth is [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Run locally
 
@@ -13,7 +13,7 @@ npm run dev
 
 Open `http://localhost:3000`. On Windows PowerShell where script execution is restricted, use `npm.cmd` in place of `npm`. No database service, credentials, or seed command is needed. Register a local account, sign in, or choose **Continue on this device**. The device-only profile remains accessible through its cookie for 30 days; signing out of a device-only profile ends access to it.
 
-SQLite initializes automatically at `.data/focusflow.sqlite`. Accounts, owned documents, tasks, preferences, reading positions, timers, completion history, events and AI caches are real persisted records. Keep this directory on a persistent disk. Restart the dev server after updating to Phase 2 so the additive migration and new tables run; existing accounts and documents are preserved. `npm run build` and `npm start` run the production build locally.
+SQLite initializes automatically at `.data/focusflow.sqlite`. Accounts, owned documents, tasks, preferences, reading positions, timers, completion history, workload check-ins, events and AI caches are real persisted records. Keep this directory on a persistent disk. Restart the dev server after updating to Phase 3 so the additive migration and new tables run; existing accounts and documents are preserved. `npm run build` and `npm start` run the production build locally.
 
 Optional configuration:
 
@@ -27,7 +27,7 @@ Copy-Item .env.example .env.local
 - `AUTH_COOKIE_SECURE=true` is needed when serving over HTTPS. The default supports local HTTP.
 - `FOCUSFLOW_DB_PATH` changes the local database location. No environment file is required with the defaults.
 
-To enable simplification and task generation, edit the ignored `.env.local` file:
+To enable simplification, task generation and optional recovery takeaways, edit the ignored `.env.local` file:
 
 ```dotenv
 GOOGLE_GENERATIVE_AI_API_KEY=your_ai_studio_key_here
@@ -54,8 +54,14 @@ Keep the key server-side; never use a `NEXT_PUBLIC_` prefix or commit it. Use an
 - User-controlled focus mode in both reading and task workspaces hides navigation and secondary panels. A sticky **Leave focus mode** button and Escape always exit it, with keyboard focus restored. Task completion and the work timer remain available. Route changes exit focus mode.
 - Baseline retains the same editable task checklist and completion records, while disabling AI decomposition, rings/goals, timers and focus mode. Server routes enforce the relevant condition checks.
 - Typed telemetry queue, batching, pagehide/visibility flush, idempotent event ingestion and server-assigned participant/session/condition metadata. Strict allowlists reject text, titles, excerpts, AI output, credentials and arbitrary error messages. Telemetry is a bounded browser-memory queue; closing an offline browser can lose unsent events.
+- Optional workload check-ins alternate mental demand/effort and frustration/fatigue, with two five-point questions and one click per answer. Saved ratings belong to the signed-in participant's session. Scheduled prompts default to 20 active minutes; manual check-in and skipping are always available. These original workload questions are inspired by workload dimensions, not a validated NASA-TLX assessment.
+- Full / Reduced / Minimal layouts change chrome, reading width and AA-safe line-focus emphasis. Reduced collapses reading aids and task sidebars; Minimal also collapses main navigation. All source text remains available, saved typography is preserved, and a persistent Full control restores the layout. The task checklist and timer remain usable. Automatic layout changes require opt-in; choosing any layout manually pauses automatic rules and saves the override.
+- `lib/adaptive-engine.ts` contains transparent versioned rules: a rating of 5 or two ratings of at least 4 suggests Minimal; a rating of 3–4 suggests Reduced. Two minutes of inactivity, three tab departures or six scroll reversals within five minutes can suggest Reduced. Low recent scores otherwise suggest Full. Ratings expire from rule inputs after 30 minutes. Behavior-only changes wait two minutes between applications. Rules and actual inputs/outputs are logged through typed telemetry, without content; activity is not an attention diagnosis.
+- Non-modal break suggestions default to 25 active minutes, with a two-minute optional break, five-minute snooze, dismissal and a manual **Take a break** action. There is no sound, pulsing or background dimming. Starting a break atomically pauses the account's running task timer. Ending the break never resumes it automatically or completes a step.
+- Welcome-back reading cards after an explicit break or at least 60 seconds away retain the paragraph and, when sentence focus is active, the exact sentence. Cards show the original passage with Resume / Review previous / Dismiss actions. Optional **AI-generated** takeaways require an explicit request; `/api/summarize` uses only a bounded 12,000-character excerpt ending at the anchor, authoritative owned document content, a versioned Gemini prompt, strict Zod output (2–3 takeaways), 5 requests/minute per user and a 24-hour user/document/position/model cache. No AI call is made just for leaving or returning.
+- All Phase 3 preferences are persisted per user in `/settings`. Baseline has no workload prompts, density changes, break reminders, context cards or summary access. UI gates and authenticated same-origin APIs enforce this independently.
 
-The schema reserves `checkins` and `summaries` for later phases. Adaptive density, workload check-ins, break prompts, context recovery, researcher export, questionnaires and comprehension quizzes remain unimplemented. No external database/auth adapter or deployment has been created.
+Pacing clocks, recent activity counters, active breaks, manual check-in drafts and recovery anchors are session UI state; reloading restarts pacing and clears a pending card/break. Saved preferences, check-ins, cached AI summaries and task timers survive reloads. Manual layout choices take effect immediately even if saving fails; an error identifies a session-only override. Quiet reading without interaction counts for up to two minutes before pacing pauses. Recovery uses the focused unit or nearest visible paragraph; it does not infer which words were actually read. No external database/auth adapter or deployment has been created. Consent, researcher export, full questionnaires and comprehension quizzes remain Phase 4.
 
 ## Checks
 
@@ -72,7 +78,7 @@ Browser tests default to installed Microsoft Edge on this Windows workstation. O
 
 To test an already running QA server on port 3100 without Playwright starting another process, set `PLAYWRIGHT_EXTERNAL_SERVER=true`. That server must use an isolated database and `ALLOW_CONDITION_SWITCH=true`; never point the browser suite at your everyday profile database.
 
-Coverage includes authentication, migrations, ownership, concurrent task/timer edits, local-day completion history, baseline UI/API gating, telemetry content rejection, Unicode segmentation, caching/rate limits/provider failures, three-theme axe scans, keyboard navigation, actual 20-page PDF extraction, task draft review, timer recovery, focus-mode exit and mobile controls. Google adapter tests use mocked HTTP streams and structured responses; a live Gemini call requires your configured key and available quota. Browser tests mock generation and do not consume your quota. Automated accessibility checks supplement, rather than replace, a manual screen-reader audit.
+Coverage includes authentication, additive migrations, ownership, concurrent task/timer edits, local-day completion history, baseline UI/API gating, telemetry content rejection, Unicode segmentation, caching/rate limits/provider failures, three-theme axe scans, keyboard navigation, actual 20-page PDF extraction, task draft review, timer recovery, focus-mode exit, workload-driven density with manual override, break/timer integration, exact sentence recovery, bounded summary inputs and mobile controls. Google adapter tests use mocked HTTP streams and structured responses; a live Gemini call requires your configured key and available quota. Browser tests mock generation and do not consume your quota. Automated accessibility checks supplement, rather than replace, a manual screen-reader audit.
 
 ## Approved design and plan differences
 
@@ -86,7 +92,10 @@ See [docs/DESIGN_TOKENS.md](docs/DESIGN_TOKENS.md) for the extracted palette, ty
 | Dark/high-contrast themes and import/auth screens rebuilt                   | Stitch supplied references but no complete implementations for these states.                                   |
 | Accessible darker indigo/teal, 8px controls, 16px cards                     | Resolves contradictory prose/configuration tokens.                                                             |
 | Muted text replaces opacity/blur; no pulsing effects                        | Keeps text readable, focus visible, and motion quiet.                                                          |
-| Two desktop task columns, stacked mobile panels; reader tools use a dialog  | Keeps the active plan readable; check-ins and adaptive density remain later phases.                            |
+| Two desktop task columns, stacked mobile panels; reader tools use a dialog  | Full layout matches the existing workspace; quieter layouts expose collapsed reading aids on demand.           |
+| Automatic density is opt-in, with persisted manual overrides                | Keeps adaptations explainable and under the student's control.                                                 |
+| Breaks and recovery cards use non-modal, accessible panels                  | Avoids the designs' dimmed/blurred background and focus interruption; no unsupported efficacy claims.          |
+| Recovery AI is requested explicitly; excerpts are bounded                   | Controls API usage and content sharing; the original anchor is immediately available without AI.               |
 | Move up/down controls replace drag handles                                  | Reordering works with keyboard and touch without another dependency.                                           |
 | Text/Markdown/text-based PDF briefs; no DOCX, OCR or calendar integration   | Reuses the planned importer; unsupported formats and scheduling are outside this phase.                        |
 | Daily goal counts steps (default five); baseline keeps a plain checklist    | Confirmed choices for the Phase 2 study comparison.                                                            |
@@ -103,12 +112,17 @@ The small `@radix-ui/react-slot`, class-variance-authority, clsx and tailwind-me
 3. Choose **Work on this** to start a step's timer. Pause or reset it whenever needed. Check the step off yourself when it is complete.
 4. Adjust the daily step goal in **Today's momentum**. Enter focus mode when you want fewer controls; leave with the persistent button or Escape.
 
-## Proposed Phase 3 tasks
+## Use adaptive support
 
-1. Add brief, keyboard-accessible workload check-ins and persist their validated values with session ownership.
-2. Implement the transparent rule-based adaptive engine in `lib/adaptive-engine.ts`; log rule inputs and density changes without content.
-3. Add non-modal break suggestions with snooze and predictable scheduling.
-4. Add reviewed, clearly labelled context recovery cards on returning to reading, preserving the exact position and source passage.
-5. Validate user overrides, baseline gating, reduced motion and all themes for these behaviors.
+1. Open a document or a saved task. Pick Full, Reduced or Minimal in the layout controls. **Why this layout?** explains suggestions and offers an explicit automatic-mode switch.
+2. Choose **Check in now** and answer two quick ratings, or skip. With automatic changes enabled, high ratings immediately reduce the layout. Picking Full yourself pauses automatic changes.
+3. Configure prompts and intervals in **Preferences → Check-ins & gentle pacing**. Scheduled prompts count visible workspace time with recent interaction, excluding breaks and time away.
+4. Choose **Take a break**, or wait for a reminder. Snooze or keep going whenever preferred. After returning to reading, open the welcome-back card, optionally request takeaways, then resume at the saved unit.
 
-Researcher export, consent workflows, quizzes and full study metrics remain Phase 4.
+## Proposed Phase 4 tasks
+
+1. Add the study consent flow, explicit retention/deletion controls and researcher-managed participant assignment.
+2. Build authenticated researcher exports with per-session task completion, active focus duration and condition metadata.
+3. Add the full six-subscale post-session NASA-TLX form, keeping it distinct from lightweight check-ins.
+4. Generate comprehension quizzes for researcher review before participant use; capture answers without document text in telemetry.
+5. Validate study metrics, export privacy and the full baseline-vs-FocusFlow protocol before the pilot.

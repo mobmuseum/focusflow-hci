@@ -55,8 +55,7 @@ export function BreakPrompt() {
     activity.resetBreak(snooze ? 5 : 0, preferences.breakMinutes);
     setOpen(false);
     setError("");
-    // Wait for the next activity snapshot before making the reminder eligible again.
-    shown.current = true;
+    shown.current = false;
     track("break_action", {
       action: snooze ? "snooze" : "dismiss",
       durationSeconds: snooze ? 300 : 0,
@@ -65,17 +64,16 @@ export function BreakPrompt() {
       .querySelector<HTMLButtonElement>("[data-offer-break]")
       ?.focus({ preventScroll: true });
   }
-  useEffect(() => {
-    if (activity.focusMs < preferences.breakMinutes * 60000 && !open)
-      shown.current = false;
-  }, [activity.focusMs, preferences.breakMinutes, open]);
   async function start() {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/breaks", { method: "POST" });
+      const response = await fetch("/api/breaks", {
+        method: "POST",
+        signal: AbortSignal.timeout(10000),
+      });
       if (!response.ok) throw new Error();
       const result = (await response.json()) as {
         pausedTimer: TaskTimer | null;

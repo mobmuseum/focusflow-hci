@@ -3,6 +3,8 @@ import { useEffect, useRef } from "react";
 import { useAdaptive } from "@/components/adaptive/adaptive-provider";
 import { WorkloadCheckin } from "@/components/adaptive/workload-checkin";
 import { Button } from "@/components/ui/button";
+import { useSessionStore } from "@/stores/session";
+import { track } from "@/lib/telemetry";
 import {
   densityExplanations,
   type Density,
@@ -12,6 +14,7 @@ import {
 const densities: Density[] = ["full", "reduced", "minimal"];
 export function DensityControls() {
   const adaptive = useAdaptive();
+  const recoveryAvailable = useSessionStore((state) => state.recoveryAvailable);
   const pair = useRef(0);
   const previousOpen = useRef(false);
   useEffect(() => {
@@ -36,17 +39,35 @@ export function DensityControls() {
             {densities.map((value) => (
               <Button
                 key={value}
+                data-density-option={value}
                 variant={adaptive.density === value ? "default" : "outline"}
                 aria-pressed={adaptive.density === value}
-                disabled={adaptive.busy}
-                onClick={() => void adaptive.selectDensity(value)}
+                disabled={adaptive.busy && adaptive.density !== value}
+                onClick={() => {
+                  if (!adaptive.busy) void adaptive.selectDensity(value);
+                }}
                 className="px-3 capitalize"
               >
-                {value}
+                {value[0]!.toUpperCase() + value.slice(1)}
               </Button>
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
+            {recoveryAvailable && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const card = document.getElementById("reading-recovery");
+                  card?.scrollIntoView({ block: "start", behavior: "instant" });
+                  card?.focus({ preventScroll: true });
+                  const docId = useSessionStore.getState().documentId;
+                  if (docId)
+                    track("recovery_action", { docId, action: "view" });
+                }}
+              >
+                View welcome-back card
+              </Button>
+            )}
             <Button
               variant="ghost"
               data-offer-break
@@ -128,6 +149,28 @@ export function DensityControls() {
             ? densityExplanations[adaptive.recommendation.reason]
             : "Manual layout selected."}
         </p>
+        {adaptive.hasRecentCheckin &&
+          adaptive.preferences.mode === "manual" &&
+          adaptive.recommendation.density !== adaptive.density && (
+            <p
+              className="mt-2 flex flex-wrap items-center gap-2 text-sm"
+              role="status"
+            >
+              Suggested layout: {adaptive.recommendation.density}.
+              <Button
+                variant="outline"
+                disabled={adaptive.busy}
+                onClick={() =>
+                  void adaptive.selectDensity(
+                    adaptive.recommendation.density,
+                    "recommendation",
+                  )
+                }
+              >
+                Use suggested layout
+              </Button>
+            </p>
+          )}
         {adaptive.error && !adaptive.checkinOpen && (
           <p role="alert" className="mt-2 text-sm text-destructive">
             {adaptive.error}

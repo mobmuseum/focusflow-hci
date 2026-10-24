@@ -12,7 +12,8 @@ import { SimplificationCard } from "@/components/reader/simplification-card";
 import { ParagraphSimplifyButton } from "@/components/reader/paragraph-simplify-button";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { useAdaptive } from "@/components/adaptive/adaptive-provider";
+import { useDensity } from "@/components/adaptive/adaptive-provider";
+import { useReaderRecovery } from "@/components/reader/use-reader-recovery";
 
 export function ReadingContent({
   document,
@@ -24,13 +25,22 @@ export function ReadingContent({
   const { identity } = useApp();
   const settings = useReaderSettings();
   const policy = conditionPolicy(identity.participant.condition);
-  const { density } = useAdaptive();
+  const density = useDensity();
   const enabled = policy.lineFocus && settings.lineFocus;
   const focus = useLineFocus(
     document,
     settings.granularity,
     enabled,
     initialParagraphIndex,
+  );
+  useReaderRecovery(
+    document,
+    focus.container,
+    policy.recovery,
+    enabled,
+    settings.granularity,
+    initialParagraphIndex,
+    focus.move,
   );
   const simplify = useSimplification(
     document,
@@ -102,7 +112,7 @@ export function ReadingContent({
         role="region"
         aria-label="Reading text"
         aria-describedby={enabled ? hintId : undefined}
-        tabIndex={enabled ? 0 : undefined}
+        tabIndex={enabled || policy.recovery ? 0 : undefined}
         data-reader-density={density}
         className={cn(
           "reader-copy mx-auto rounded-md",

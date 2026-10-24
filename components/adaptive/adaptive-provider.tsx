@@ -133,6 +133,7 @@ function useAdaptiveState(initialPreferences: AdaptivePreferences) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(value),
+        signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error();
       const result = (await response.json()) as { id: string };
@@ -162,6 +163,7 @@ function useAdaptiveState(initialPreferences: AdaptivePreferences) {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(value),
+        signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error();
       const result = (await response.json()) as {
@@ -190,10 +192,25 @@ function useAdaptiveState(initialPreferences: AdaptivePreferences) {
     value: Density,
     source: "manual" | "recommendation" | "escape" = "manual",
   ) {
-    if (
-      await savePreferences({ ...preferences, mode: "manual", density: value })
-    )
-      track("density_changed", { density: value, source });
+    if (!enabled) return;
+    const next: AdaptivePreferences = {
+      ...preferences,
+      mode: "manual",
+      density: value,
+    };
+    // A student's override must work even when saving to the server fails.
+    setPreferences(next);
+    track("density_changed", { density: value, source });
+    if (source === "escape")
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLButtonElement>(`[data-density-option="${value}"]`)
+          ?.focus({ preventScroll: true }),
+      );
+    if (!(await savePreferences(next)))
+      setError(
+        "Your layout changed for this session but could not be saved. Save it in Preferences when your connection returns.",
+      );
   }
   return {
     enabled,
@@ -204,6 +221,7 @@ function useAdaptiveState(initialPreferences: AdaptivePreferences) {
     error,
     density,
     recommendation,
+    hasRecentCheckin: !!recentScores,
     activity,
     checkinOpen,
     openCheckin,
@@ -216,6 +234,8 @@ function useAdaptiveState(initialPreferences: AdaptivePreferences) {
   };
 }
 const Context = createContext<ReturnType<typeof useAdaptiveState> | null>(null);
+const DensityContext = createContext<Density>("full");
+const BreakContext = createContext(false);
 export function AdaptiveProvider({
   initialPreferences,
   children,
@@ -224,10 +244,24 @@ export function AdaptiveProvider({
   children: React.ReactNode;
 }) {
   const value = useAdaptiveState(initialPreferences);
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={value}>
+      <DensityContext.Provider value={value.density}>
+        <BreakContext.Provider value={value.activity.onBreak}>
+          {children}
+        </BreakContext.Provider>
+      </DensityContext.Provider>
+    </Context.Provider>
+  );
 }
 export function useAdaptive() {
   const context = useContext(Context);
   if (!context) throw new Error("AdaptiveProvider is required");
   return context;
+}
+export function useDensity() {
+  return useContext(DensityContext);
+}
+export function useOnBreak() {
+  return useContext(BreakContext);
 }

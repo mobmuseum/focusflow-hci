@@ -1,6 +1,20 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { advancePacing, type ActivitySignals } from "@/lib/adaptive-engine";
+import { useSessionStore } from "@/stores/session";
+import type { ReadingAnchor } from "@/lib/recovery";
+
+function currentAnchor(): ReadingAnchor | null {
+  const state = useSessionStore.getState();
+  return state.documentId
+    ? {
+        docId: state.documentId,
+        paragraphIndex: state.paragraphIndex,
+        sentenceIndex: state.sentenceIndex,
+        granularity: state.granularity,
+      }
+    : null;
+}
 
 const emptySignals: ActivitySignals = {
   idleSeconds: 0,
@@ -14,6 +28,8 @@ export function useStudyActivity(enabled: boolean) {
   const reversals = useRef<number[]>([]);
   const away = useRef<number | null>(null);
   const breakStart = useRef<number | null>(null);
+  const awayAnchor = useRef<ReadingAnchor | null>(null);
+  const breakAnchor = useRef<ReadingAnchor | null>(null);
   const [snapshot, setSnapshot] = useState({
     checkinMs: 0,
     focusMs: 0,
@@ -24,6 +40,7 @@ export function useStudyActivity(enabled: boolean) {
   const [returned, setReturned] = useState<{
     id: number;
     reason: "break" | "away";
+    anchor: ReadingAnchor | null;
   } | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -80,6 +97,7 @@ export function useStudyActivity(enabled: boolean) {
       focused = false;
       if (away.current === null) {
         away.current = Date.now();
+        awayAnchor.current = currentAnchor();
         blurs.current.push(Date.now());
       }
     };
@@ -90,7 +108,11 @@ export function useStudyActivity(enabled: boolean) {
         Date.now() - away.current >= 60000 &&
         breakStart.current === null
       )
-        setReturned({ id: Date.now(), reason: "away" });
+        setReturned({
+          id: Date.now(),
+          reason: "away",
+          anchor: awayAnchor.current,
+        });
       away.current = null;
       focused = true;
       lastActivity.current = Date.now();
@@ -136,14 +158,18 @@ export function useStudyActivity(enabled: boolean) {
   }, [enabled]);
   const resetCheckin = useCallback(() => {
     clock.current.checkinMs = 0;
+    setSnapshot((value) => ({ ...value, checkinMs: 0 }));
   }, []);
   const resetBreak = useCallback((snoozeMinutes = 0, intervalMinutes = 25) => {
-    clock.current.focusMs = snoozeMinutes
+    const focusMs = snoozeMinutes
       ? Math.max(0, (intervalMinutes - snoozeMinutes) * 60000)
       : 0;
+    clock.current.focusMs = focusMs;
+    setSnapshot((value) => ({ ...value, focusMs }));
   }, []);
   const startBreak = useCallback(() => {
     breakStart.current = Date.now();
+    breakAnchor.current = currentAnchor();
     setSnapshot((value) => ({ ...value, onBreak: true, breakSeconds: 0 }));
   }, []);
   const endBreak = useCallback(() => {
@@ -156,7 +182,11 @@ export function useStudyActivity(enabled: boolean) {
     clock.current.lastTick = Date.now();
     lastActivity.current = Date.now();
     setSnapshot((value) => ({ ...value, onBreak: false, focusMs: 0 }));
-    setReturned({ id: Date.now(), reason: "break" });
+    setReturned({
+      id: Date.now(),
+      reason: "break",
+      anchor: breakAnchor.current,
+    });
     return duration;
   }, []);
   return {

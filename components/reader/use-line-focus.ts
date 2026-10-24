@@ -35,6 +35,17 @@ export function useLineFocus(
   const activeRef = useRef(activeIndex);
   activeRef.current = activeIndex;
   const ignoreObserverUntil = useRef(0);
+  useEffect(() => {
+    if (enabled)
+      useSessionStore
+        .getState()
+        .setPosition(
+          document.id,
+          position.paragraphIndex,
+          position.sentenceIndex,
+          granularity,
+        );
+  }, [document.id, enabled, position, granularity]);
   const restored = useRef(false);
   useEffect(() => {
     if (!enabled || restored.current || !container.current) return;
@@ -54,14 +65,21 @@ export function useLineFocus(
     ) => {
       const next = clampFocus(index, units.length);
       const unit = units[next];
-      if (!enabled || !unit || next === activeRef.current) return;
+      if (!enabled || !unit || (next === activeRef.current && !scroll)) return;
       if (source !== "scroll") ignoreObserverUntil.current = Date.now() + 700;
       activeRef.current = next;
       setPosition({
         paragraphIndex: unit.paragraphIndex,
         sentenceIndex: unit.sentenceIndex,
       });
-      useSessionStore.getState().setPosition(document.id, unit.paragraphIndex);
+      useSessionStore
+        .getState()
+        .setPosition(
+          document.id,
+          unit.paragraphIndex,
+          unit.sentenceIndex ?? 0,
+          granularity,
+        );
       track("reader_position_changed", {
         docId: document.id,
         index: next,

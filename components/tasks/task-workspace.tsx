@@ -26,7 +26,7 @@ import { TaskTimerPanel } from "@/components/tasks/task-timer";
 import { FocusModeToggle } from "@/components/focus-mode-toggle";
 import { useSessionStore } from "@/stores/session";
 import { cn } from "@/lib/utils";
-import { useAdaptive } from "@/components/adaptive/adaptive-provider";
+import { useDensity } from "@/components/adaptive/adaptive-provider";
 type WithoutRevision<T> = T extends unknown
   ? Omit<T, "version" | "timeZone">
   : never;
@@ -36,7 +36,7 @@ export function TaskWorkspace({ initialTask }: { initialTask: StudyTask }) {
   const [task, setTask] = useState(initialTask);
   const focusMode = useSessionStore((state) => state.focusMode);
   const focused = policy.focusMode && focusMode;
-  const { density } = useAdaptive();
+  const density = useDensity();
   const compact = focused || density !== "full";
   const clock = useTaskTimer(task.id, policy.timer, task.version);
   const [busy, setBusy] = useState(false);

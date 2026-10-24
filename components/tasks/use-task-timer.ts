@@ -7,7 +7,7 @@ import {
   taskErrorMessage,
 } from "@/lib/task-client";
 import { track } from "@/lib/telemetry";
-import { useAdaptive } from "@/components/adaptive/adaptive-provider";
+import { useOnBreak } from "@/components/adaptive/adaptive-provider";
 interface TimerResponse {
   timer: TaskTimer | null;
   serverNow: number;
@@ -17,7 +17,7 @@ export function useTaskTimer(
   enabled: boolean,
   refreshKey: number,
 ) {
-  const { onBreak } = useAdaptive().activity;
+  const onBreak = useOnBreak();
   const [timer, setTimer] = useState<TaskTimer | null>(null);
   const snapshot = useRef<TaskTimer | null>(null);
   const offset = useRef(0);
