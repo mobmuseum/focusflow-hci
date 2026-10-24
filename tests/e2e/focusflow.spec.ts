@@ -7,9 +7,9 @@ async function guest(page: Page) {
   await page.getByRole("button", { name: "Continue on this device" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 }
-async function importText(page: Page) {
+async function importText(page: Page, content = text) {
   await page.getByLabel("Document title").fill("Working memory and reading");
-  await page.getByLabel("Paste your text").fill(text);
+  await page.getByLabel("Paste your text").fill(content);
   await page.getByRole("button", { name: "Open in reader" }).click();
   await expect(page).toHaveURL(/\/read\//);
   await expect(
@@ -316,7 +316,7 @@ test("inline simplification, selection popup, original and unavailable state", a
   await guest(page);
   await importText(page);
   await page
-    .getByRole("button", { name: "Simplify first paragraph", exact: true })
+    .getByRole("button", { name: "Simplify paragraph 1", exact: true })
     .click();
   await expect(
     page
@@ -350,6 +350,102 @@ test("inline simplification, selection popup, original and unavailable state", a
   );
   await accessible(page);
 });
+
+for (const mobile of [false, true]) {
+  test.describe(`paragraph simplification on ${mobile ? "touch" : "desktop"}`, () => {
+    test.use({
+      viewport: mobile
+        ? { width: 390, height: 844 }
+        : { width: 1440, height: 1000 },
+      hasTouch: mobile,
+    });
+    test("keeps the action beside a long paragraph and simplifies that passage", async ({
+      page,
+    }) => {
+      const paragraphs = [
+        "An earlier passage. " +
+          "Working memory holds information briefly. ".repeat(80).trim(),
+        "A later passage. " +
+          "Switching tasks can make reading harder. ".repeat(30).trim(),
+      ];
+      const selections: string[] = [];
+      await page.route("**/api/simplify", (route) => {
+        selections.push(route.request().postDataJSON().selection);
+        return route.fulfill({
+          status: 200,
+          contentType: "text/plain",
+          body: "A simpler explanation of this paragraph.",
+        });
+      });
+      await guest(page);
+      await importText(page, paragraphs.join("\n\n"));
+      const tools = async () => {
+        if (mobile)
+          await page
+            .getByRole("button", { name: "Reading aids", exact: true })
+            .click();
+      };
+      await tools();
+      await page
+        .getByRole("switch", { name: "Line focus", exact: true })
+        .click();
+      await page
+        .getByRole("combobox", { name: "Focus unit", exact: true })
+        .selectOption("paragraph");
+      if (mobile) await page.keyboard.press("Escape");
+
+      const later = page.locator('[data-paragraph-index="1"]');
+      await later.click();
+      await expect(later).toHaveAttribute("data-focus-active", "true");
+      const earlier = page.locator('[data-paragraph-index="0"]');
+      await earlier.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        window.scrollTo({
+          top: window.scrollY + rect.top + rect.height / 2,
+          behavior: "instant",
+        });
+      });
+      const button = page.getByRole("button", {
+        name: "Simplify paragraph 1",
+        exact: true,
+      });
+      await expect(button).toBeInViewport();
+      expect((await earlier.boundingBox())!.y).toBeLessThan(0);
+      expect((await button.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+      if (mobile) await button.tap();
+      else {
+        await button.focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect.poll(() => selections).toEqual([paragraphs[0]]);
+      const card = page.getByRole("complementary", {
+        name: "In simpler words",
+      });
+      await expect(card).toContainText("A simpler explanation");
+      await card.getByRole("button", { name: "Show original" }).click();
+      await expect(card.locator("blockquote")).toHaveText(paragraphs[0]!);
+
+      await tools();
+      await page
+        .getByRole("switch", { name: "Line focus", exact: true })
+        .click();
+      if (mobile) await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: "Simplify paragraph 2", exact: true })
+        .click();
+      await expect.poll(() => selections).toEqual(paragraphs);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+      await accessible(page);
+      await page.screenshot({
+        path: `test-results/paragraph-action-${mobile ? "mobile" : "desktop"}.png`,
+      });
+    });
+  });
+}
 
 function pdfFixture(pages: number): Buffer {
   const fontId = pages * 2 + 3;

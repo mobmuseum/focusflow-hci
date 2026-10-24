@@ -9,6 +9,7 @@ import { BionicText } from "@/components/reader/bionic-text";
 import { useLineFocus } from "@/components/reader/use-line-focus";
 import { useSimplification } from "@/components/reader/use-simplification";
 import { SimplificationCard } from "@/components/reader/simplification-card";
+import { ParagraphSimplifyButton } from "@/components/reader/paragraph-simplify-button";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
@@ -41,7 +42,6 @@ export function ReadingContent({
   const hintId = useId();
   const activeId = focus.units[focus.activeIndex]?.id;
   const paragraphIndex = focus.units[focus.activeIndex]?.paragraphIndex ?? 0;
-  const currentText = document.paragraphs[paragraphIndex]?.text ?? "";
   return (
     <>
       {enabled && (
@@ -88,23 +88,11 @@ export function ReadingContent({
         </div>
       )}
       {policy.simplify && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b pb-4">
-          <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
-            Select up to 6,000 characters for a simpler explanation, or try one
-            paragraph.
-          </p>
-          <Button
-            variant="ghost"
-            className="text-primary"
-            disabled={currentText.length > 6000 || !!simplify.result?.busy}
-            onClick={() => void simplify.request(currentText, paragraphIndex)}
-          >
-            <Icon name="spark" />
-            {enabled
-              ? "Simplify focused paragraph"
-              : "Simplify first paragraph"}
-          </Button>
-        </div>
+        <p className="mb-5 flex items-start gap-2 border-b pb-4 text-xs leading-relaxed text-muted-foreground">
+          <Icon name="spark" className="shrink-0" />
+          Use the sparkle beside a paragraph for a simpler explanation, or
+          select a passage of up to 6,000 characters.
+        </p>
       )}
       <div
         ref={focus.container}
@@ -121,52 +109,71 @@ export function ReadingContent({
           const current = enabled && paragraph.id === activeId;
           return (
             <Fragment key={paragraph.id}>
-              <p
-                data-paragraph-index={pIndex}
-                data-focus-index={enabled ? index : undefined}
-                data-focus-active={current ? "true" : undefined}
-                aria-current={current ? "true" : undefined}
+              <div
                 className={cn(
-                  "mb-6 whitespace-pre-line border-l-[3px] border-transparent px-3 py-3 [scroll-margin-top:12rem] sm:px-4",
-                  enabled &&
-                    settings.granularity === "paragraph" &&
-                    (current
-                      ? "rounded-r-md border-primary bg-tint text-foreground"
-                      : "text-muted-foreground"),
+                  "mb-6",
+                  policy.simplify &&
+                    "grid grid-cols-[minmax(0,1fr)_2.75rem] items-start gap-1 sm:gap-2",
                 )}
               >
-                {settings.granularity === "sentence" && enabled ? (
-                  paragraph.sentences.map((sentence) => {
-                    const active = activeId === sentence.id;
-                    return (
-                      <span
-                        key={sentence.id}
-                        data-focus-index={indexById.get(sentence.id)}
-                        data-focus-active={active ? "true" : undefined}
-                        aria-current={active ? "true" : undefined}
-                        className={cn(
-                          "[scroll-margin-top:12rem]",
-                          active
-                            ? "rounded-sm bg-tint text-foreground underline decoration-primary decoration-2 underline-offset-4"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        <BionicText
-                          text={sentence.text}
-                          enabled={policy.bionic && settings.bionic}
-                          intensity={settings.intensity}
-                        />
-                      </span>
-                    );
-                  })
-                ) : (
-                  <BionicText
-                    text={paragraph.text}
-                    enabled={policy.bionic && settings.bionic}
-                    intensity={settings.intensity}
+                <p
+                  data-paragraph-index={pIndex}
+                  data-focus-index={enabled ? index : undefined}
+                  data-focus-active={current ? "true" : undefined}
+                  aria-current={current ? "true" : undefined}
+                  className={cn(
+                    "whitespace-pre-line border-l-[3px] border-transparent px-3 py-3 [scroll-margin-top:12rem] sm:px-4",
+                    enabled &&
+                      settings.granularity === "paragraph" &&
+                      (current
+                        ? "rounded-r-md border-primary bg-tint text-foreground"
+                        : "text-muted-foreground"),
+                  )}
+                >
+                  {settings.granularity === "sentence" && enabled ? (
+                    paragraph.sentences.map((sentence) => {
+                      const active = activeId === sentence.id;
+                      return (
+                        <span
+                          key={sentence.id}
+                          data-focus-index={indexById.get(sentence.id)}
+                          data-focus-active={active ? "true" : undefined}
+                          aria-current={active ? "true" : undefined}
+                          className={cn(
+                            "[scroll-margin-top:12rem]",
+                            active
+                              ? "rounded-sm bg-tint text-foreground underline decoration-primary decoration-2 underline-offset-4"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          <BionicText
+                            text={sentence.text}
+                            enabled={policy.bionic && settings.bionic}
+                            intensity={settings.intensity}
+                          />
+                        </span>
+                      );
+                    })
+                  ) : (
+                    <BionicText
+                      text={paragraph.text}
+                      enabled={policy.bionic && settings.bionic}
+                      intensity={settings.intensity}
+                    />
+                  )}
+                </p>
+                {policy.simplify && (
+                  <ParagraphSimplifyButton
+                    paragraphIndex={pIndex}
+                    active={enabled && paragraphIndex === pIndex}
+                    busy={!!simplify.result?.busy}
+                    tooLong={paragraph.text.length > 6000}
+                    onSimplify={() =>
+                      void simplify.request(paragraph.text, pIndex)
+                    }
                   />
                 )}
-              </p>
+              </div>
               {simplify.result?.paragraphIndex === pIndex && (
                 <SimplificationCard
                   key={simplify.result.original}

@@ -67,7 +67,7 @@ Built from the Feature Set PDF, the presentation and the four reference papers.
 2. **Typography controls:** sliders write CSS variables (line-height, letter-spacing, font size); font toggle including OpenDyslexic (self-hosted); high-contrast themes; persisted per user
 3. **Bionic Reading Engine:** pure function bolding the first \~40–50% of each word, with a toggle and an intensity slider
 4. **Line-Focus Isolation Mask:** an active-sentence index, advanced by click, arrow keys or scroll position (IntersectionObserver); non-active blocks drop to low opacity. Provide a "Sentence / Paragraph" granularity switch.
-5. **Contextual Simplification:** text selection shows a small popover; call `/api/simplify` with the selection plus surrounding context; stream the result into an inline side card (no navigation away)
+5. **Contextual Simplification:** text selection shows a small popover; call `/api/simplify` with the selection plus surrounding context; stream the result into an inline side card (no navigation away). Provide a persistent, keyboard/touch-accessible sparkle button in each paragraph's margin, sticky within long paragraphs, to simplify that exact paragraph without returning to the top.
 
 - **Done when:** a 20-page PDF can be read end to end with all four controls and no layout jank
 
