@@ -56,22 +56,16 @@ for (const nativeUUID of [true, false]) {
   });
 }
 
-test("device sign-in without randomUUID still records authentication", async ({
+test("device sign-in without randomUUID works without pre-consent telemetry", async ({
   page,
 }) => {
   await disableRandomUUID(page);
-  const recorded = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/telemetry") && response.status() === 204,
-  );
+  const recorded: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/telemetry")) recorded.push(request.url());
+  });
   await guest(page);
-  const response = await recorded;
-  expect(response.request().postDataJSON().events).toContainEqual(
-    expect.objectContaining({
-      type: "auth_completed",
-      payload: { method: "guest" },
-    }),
-  );
+  expect(recorded).toHaveLength(0);
   await expect(
     page.getByRole("heading", { name: "Welcome, Reader." }),
   ).toBeVisible();

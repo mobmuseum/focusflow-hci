@@ -1,0 +1,328 @@
+"use client";
+import { useEffect, useState } from "react";
+import type { StudyConfig } from "@/lib/study";
+import type { Condition } from "@/lib/condition";
+import { studyRequest } from "@/lib/study-client";
+import { track } from "@/lib/telemetry";
+import { Button } from "@/components/ui/button";
+import { StudyConfigForm } from "@/components/study/study-config-form";
+import { QuizReview } from "@/components/study/quiz-review";
+type Dashboard = {
+  config: StudyConfig;
+  participants: {
+    id: string;
+    condition: Condition | null;
+    consentVersion: number;
+    withdrawnAt: string | null;
+    expiresAt: number;
+  }[];
+  quizzes: {
+    id: string;
+    participantId: string;
+    status: string;
+    characters: number;
+    version: number;
+  }[];
+  sessions: {
+    id: string;
+    participantId: string;
+    condition: Condition;
+    status: string;
+    metrics: {
+      rawTlx: number | null;
+      events: number;
+      focus: { activeMs: number; longestFocusMs: number; observations: number };
+      completion: { completionRate: number | null };
+    };
+  }[];
+};
+export function ResearcherWorkspace() {
+  const [data, setData] = useState<Dashboard | null>(null);
+  const [reload, setReload] = useState(0);
+  const [error, setError] = useState("");
+  const [quizId, setQuizId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [choices, setChoices] = useState<Record<string, Condition>>({});
+  useEffect(() => {
+    let mounted = true;
+    void studyRequest<Dashboard>("/api/study/researcher")
+      .then((result) => {
+        if (mounted) {
+          setData(result);
+          setError("");
+        }
+      })
+      .catch((cause: unknown) => {
+        if (mounted)
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "The researcher workspace could not load.",
+          );
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [reload]);
+  async function assign(participantId: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await studyRequest("/api/study/assign", "POST", {
+        participantId,
+        condition: choices[participantId] ?? "focusflow",
+      });
+      track("study_researcher_action", { action: "assign" });
+      setReload((value) => value + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Assignment failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
+          Participants use their own uploads and one assigned version. The
+          workspace shows participant IDs. Personal library access is limited to
+          excerpts explicitly submitted for quiz review.
+        </p>
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() => setReload(reload + 1)}
+        >
+          Refresh study data
+        </Button>
+      </div>
+      {error && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive p-4 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      )}
+      {data ? (
+        <>
+          <StudyConfigForm
+            initial={data.config}
+            onSaved={() => setReload((value) => value + 1)}
+          />
+          <section className="panel p-6" aria-labelledby="participants-heading">
+            <h2 id="participants-heading" className="text-xl font-bold">
+              Participants & conditions
+            </h2>
+            <p className="mt-3 text-sm text-muted-foreground">
+              Assign each consenting participant once. This study does not
+              switch participants between versions.
+            </p>
+            <ul className="mt-5 space-y-3">
+              {data.participants.map((participant) => (
+                <li
+                  key={participant.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="break-all font-mono text-xs">
+                      {participant.id}
+                    </p>
+                    <p className="mt-2 text-sm">
+                      {participant.withdrawnAt
+                        ? "Withdrawn"
+                        : participant.expiresAt <= Date.now()
+                          ? "Expired"
+                          : (participant.condition ?? "Waiting for assignment")}
+                    </p>
+                  </div>
+                  {!participant.condition &&
+                    !participant.withdrawnAt &&
+                    participant.expiresAt > Date.now() && (
+                      <div className="flex flex-wrap gap-2">
+                        <label className="text-sm">
+                          <span className="sr-only">
+                            Assign condition for {participant.id}
+                          </span>
+                          <select
+                            className="field"
+                            value={choices[participant.id] ?? "focusflow"}
+                            disabled={busy}
+                            onChange={(event) =>
+                              setChoices({
+                                ...choices,
+                                [participant.id]: event.target
+                                  .value as Condition,
+                              })
+                            }
+                          >
+                            <option value="focusflow">FocusFlow</option>
+                            <option value="baseline">Baseline</option>
+                          </select>
+                        </label>
+                        <Button
+                          disabled={busy}
+                          onClick={() => void assign(participant.id)}
+                          aria-label={`Assign participant ${participant.id}`}
+                        >
+                          Assign version
+                        </Button>
+                      </div>
+                    )}
+                </li>
+              ))}
+            </ul>
+            {!data.participants.length && (
+              <p className="mt-4 text-sm text-muted-foreground">
+                No participants have consented yet.
+              </p>
+            )}
+          </section>
+          <section className="panel p-6" aria-labelledby="quiz-queue-heading">
+            <h2 id="quiz-queue-heading" className="text-xl font-bold">
+              Comprehension quiz review queue
+            </h2>
+            <ul className="mt-5 space-y-3">
+              {data.quizzes.map((quiz) => (
+                <li
+                  key={quiz.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="break-all text-xs">
+                      Participant {quiz.participantId}
+                    </p>
+                    <p className="mt-2 text-sm">
+                      {quiz.status} · {quiz.characters.toLocaleString()} shared
+                      characters
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    aria-label={`Review quiz ${quiz.id}`}
+                    onClick={() => setQuizId(quiz.id)}
+                  >
+                    Review quiz
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {!data.quizzes.length && (
+              <p className="mt-4 text-sm text-muted-foreground">
+                Participants can submit a reading excerpt from the Study page.
+              </p>
+            )}
+          </section>
+          {quizId && (
+            <QuizReview
+              key={quizId}
+              quizId={quizId}
+              onSaved={() => setReload((value) => value + 1)}
+            />
+          )}
+          <section
+            className="panel p-6"
+            aria-labelledby="study-results-heading"
+          >
+            <h2 id="study-results-heading" className="text-xl font-bold">
+              Sessions & measurements
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              Active time uses five-second observations while the selected
+              workspace is visible, focused, recently interacted with and
+              outside a break. Inactivity begins after two minutes. Missing
+              heartbeat gaps are capped at 15 seconds; these measures do not
+              establish attention. Completion compares unfinished steps selected
+              at session start with their final state.
+            </p>
+            <div
+              className="mt-4 overflow-x-auto rounded-md border"
+              role="region"
+              aria-label="Study session results"
+              tabIndex={0}
+            >
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <caption className="sr-only">
+                  Session measurement summary
+                </caption>
+                <thead>
+                  <tr className="border-b">
+                    <th scope="col" className="p-3">
+                      Participant
+                    </th>
+                    <th scope="col" className="p-3">
+                      Version / status
+                    </th>
+                    <th scope="col" className="p-3">
+                      Active time
+                    </th>
+                    <th scope="col" className="p-3">
+                      Steps completed
+                    </th>
+                    <th scope="col" className="p-3">
+                      Raw TLX
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.sessions.map((session) => (
+                    <tr key={session.id} className="border-b last:border-0">
+                      <th
+                        scope="row"
+                        className="break-all p-3 font-mono text-xs font-normal"
+                      >
+                        {session.participantId}
+                      </th>
+                      <td className="p-3">
+                        {session.condition}
+                        <br />
+                        {session.status}
+                      </td>
+                      <td className="p-3">
+                        {Math.round(session.metrics.focus.activeMs / 1000)} s
+                        <br />
+                        <span className="text-xs text-muted-foreground">
+                          {session.metrics.focus.observations} observations
+                        </span>
+                      </td>
+                      <td className="p-3">
+                        {session.metrics.completion.completionRate === null
+                          ? "Not available"
+                          : `${Math.round(session.metrics.completion.completionRate * 100)}%`}
+                      </td>
+                      <td className="p-3">
+                        {session.metrics.rawTlx ?? "Not submitted"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-5 text-sm text-muted-foreground">
+              CSV exports exclude names, emails, document/task text and question
+              wording. Raw event payloads use a strict metadata allowlist. Keep
+              downloaded files securely and delete them under the consented
+              retention policy; withdrawal cannot recall downloaded copies.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              {["sessions", "events", "responses"].map((kind) => (
+                <Button key={kind} variant="outline" asChild>
+                  <a
+                    href={`/api/study/export?kind=${kind}`}
+                    onClick={() =>
+                      track("study_researcher_action", { action: "export" })
+                    }
+                  >
+                    Download {kind} CSV
+                  </a>
+                </Button>
+              ))}
+            </div>
+          </section>
+        </>
+      ) : (
+        !error && <p role="status">Loading researcher workspace…</p>
+      )}
+    </div>
+  );
+}

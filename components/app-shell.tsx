@@ -54,9 +54,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ? "reader"
         : path === "/settings"
           ? "settings"
-          : path.startsWith("/tasks")
-            ? "tasks"
-            : "dashboard",
+          : path.startsWith("/study")
+            ? "study"
+            : path.startsWith("/tasks")
+              ? "tasks"
+              : "dashboard",
     });
   }, [path]);
   async function signOut() {

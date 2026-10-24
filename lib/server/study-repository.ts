@@ -165,6 +165,7 @@ export const studyRepository = {
       const old = this.enrollment(identity.participant.id);
       if (old?.withdrawnAt)
         throw new HttpError(409, "This enrollment has been withdrawn.");
+      if (old?.consentVersion === version && old.expiresAt > Date.now()) return;
       database()
         .prepare(
           "INSERT INTO study_enrollments(participant_id,consent_version,consent_snapshot,consented_at,expires_at) VALUES (?,?,?,?,?) ON CONFLICT(participant_id) DO UPDATE SET consent_version=excluded.consent_version,consent_snapshot=excluded.consent_snapshot,consented_at=excluded.consented_at,expires_at=excluded.expires_at",
@@ -191,6 +192,7 @@ export const studyRepository = {
   assign(researcherId: string, participantId: string, condition: Condition) {
     return transaction(() => {
       const enrollment = this.eligible(participantId);
+      if (enrollment.assignedCondition === condition) return;
       if (
         enrollment.assignedCondition &&
         enrollment.assignedCondition !== condition

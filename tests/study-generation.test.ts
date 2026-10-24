@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+vi.mock("@/lib/server/auth", async (original) => ({
+  ...(await original<typeof import("@/lib/server/auth")>()),
+  requireIdentity: vi.fn(),
+}));
+import { POST } from "@/app/api/study/researcher/quizzes/[quizId]/generate/route";
+import { createUser, requireIdentity } from "@/lib/server/auth";
+import { repository } from "@/lib/server/repository";
+import { studyRepository } from "@/lib/server/study-repository";
+import { quizRepository } from "@/lib/server/study-quiz-repository";
+import { createDocument } from "@/lib/documents";
+import { courseStudyDraft } from "@/lib/study-consent";
+import { database } from "@/lib/server/db";
+import type { Identity } from "@/lib/models";
+const provider = vi.fn<typeof fetch>();
+const source =
+  "Memory holds information briefly. Attention helps a student follow a reading. This paragraph describes learning in a simple way.";
+const content = {
+  questions: Array.from({ length: 5 }, (_, index) => ({
+    prompt: `Which claim is supported in question ${index + 1}?`,
+    options: [
+      "Brief memory storage",
+      "An invented law",
+      "Permanent memory only",
+      "No claim is made",
+    ],
+    answer: 0,
+    explanation: "The excerpt describes brief storage.",
+    sourceQuote: "Memory holds information briefly.",
+  })),
+};
+let student: Identity;
+let researcher: Identity;
+let quizId: string;
+function response(value: unknown = content, finishReason = "STOP") {
+  return Response.json({
+    candidates: [
+      { content: { parts: [{ text: JSON.stringify(value) }] }, finishReason },
+    ],
+    usageMetadata: {
+      promptTokenCount: 20,
+      candidatesTokenCount: 50,
+      totalTokenCount: 70,
+    },
+  });
+}
+function generate(version = 0) {
+  return POST(
+    new Request(
+      `http://localhost:3000/api/study/researcher/quizzes/${quizId}/generate`,
+      {
+        method: "POST",
+        headers: {
+          origin: "http://localhost:3000",
+          host: "localhost:3000",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ version }),
+      },
+    ),
+    { params: Promise.resolve({ quizId }) },
+  );
+}
+beforeEach(() => {
+  provider.mockReset().mockImplementation(async () => response());
+  vi.stubGlobal("fetch", provider);
+  vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key");
+  vi.stubEnv("GOOGLE_GENERATIVE_AI_MODEL", "");
+  researcher = repository.identity(createUser("Researcher", null, null))!;
+  database()
+    .prepare("INSERT INTO study_roles(user_id,granted_at) VALUES (?,?)")
+    .run(researcher.userId, new Date().toISOString());
+  student = repository.identity(createUser("Student", null, null))!;
+  studyRepository.saveConfig(
+    researcher.userId,
+    { ...courseStudyDraft, enrollmentOpen: true },
+    studyRepository.config().version,
+  );
+  studyRepository.consent(student, studyRepository.config().version);
+  studyRepository.assign(researcher.userId, student.participant.id, "baseline");
+  const document = createDocument({
+    title: "Private reading title",
+    text: source,
+    format: "paste",
+    pageCount: 1,
+  });
+  repository.saveDocument(student.userId, document);
+  quizId = quizRepository.request(student, document.id).id;
+  vi.mocked(requireIdentity).mockResolvedValue(researcher);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+it("uses real Google structured output for a baseline participant but leaves a draft requiring review", async () => {
+  const result = await generate();
+  expect(result.status).toBe(200);
+  const body = await result.json();
+  expect(body.quiz.status).toBe("draft");
+  expect(body.quiz.content).toEqual(content);
+  const prompt = String(provider.mock.calls[0]![1]?.body);
+  expect(prompt).toContain(source);
+  expect(prompt).not.toContain("Private reading title");
+  expect((await generate(0)).status).toBe(409);
+});
+it("denies participant generation, invalid output and raw provider errors", async () => {
+  vi.mocked(requireIdentity).mockResolvedValue(student);
+  expect((await generate()).status).toBe(403);
+  expect(provider).not.toHaveBeenCalled();
+  vi.mocked(requireIdentity).mockResolvedValue(researcher);
+  provider.mockResolvedValueOnce(response({ questions: [] }));
+  expect((await generate()).status).toBe(503);
+  expect(quizRepository.review(quizId).status).toBe("requested");
+  provider.mockResolvedValueOnce(response(content, "MAX_TOKENS"));
+  expect((await generate(1)).status).toBe(503);
+  provider.mockResolvedValueOnce(
+    Response.json(
+      {
+        error: {
+          code: 429,
+          message: "private text and key",
+          status: "RESOURCE_EXHAUSTED",
+        },
+      },
+      { status: 429 },
+    ),
+  );
+  const failed = await generate(2);
+  expect(failed.status).toBe(429);
+  expect(await failed.text()).not.toContain("private text and key");
+});
+it("does not resurrect quiz data if the participant withdraws during generation", async () => {
+  provider.mockImplementationOnce(async () => {
+    studyRepository.withdraw(student);
+    return response();
+  });
+  expect((await generate()).status).toBe(404);
+  expect(() => quizRepository.review(quizId)).toThrow("not found");
+});

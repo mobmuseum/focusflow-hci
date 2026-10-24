@@ -1,6 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 /** Operates only on consented study data; personal library/task records are untouched. */
 export function deleteStudyRecords(db: DatabaseSync, participantId: string) {
+  db.prepare(
+    "DELETE FROM study_audit WHERE target_id=? OR target_id IN (SELECT id FROM study_quizzes WHERE participant_id=?)",
+  ).run(participantId, participantId);
   const sessions =
     "SELECT s.id FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id WHERE s.participant_id=?";
   db.prepare(`DELETE FROM events WHERE session_id IN (${sessions})`).run(

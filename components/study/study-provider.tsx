@@ -12,6 +12,7 @@ const Context = createContext<{
   refresh: () => Promise<void>;
   adopt: (value: StudyStatus) => void;
   stopObservation: () => void;
+  restartObservation: () => void;
 } | null>(null);
 export function StudyProvider({
   initialStatus,
@@ -31,6 +32,7 @@ export function StudyProvider({
   const taskId = session?.taskId;
   const tabId = useRef<string | null>(null);
   const stop = useRef(() => {});
+  const [observationVersion, setObservationVersion] = useState(0);
   function adopt(value: StudyStatus) {
     setTelemetrySession(
       value.enrollment &&
@@ -82,8 +84,7 @@ export function StudyProvider({
     let lastInput = Date.now();
     let focused = document.hasFocus();
     let stopped = false;
-    const scope =
-      path === `/read/${docId}` || path === `/tasks/${taskId}`;
+    const scope = path === `/read/${docId}` || path === `/tasks/${taskId}`;
     const emit = (finish = false) => {
       const reason = finish
         ? "finish"
@@ -156,10 +157,17 @@ export function StudyProvider({
     taskId,
     path,
     onBreak,
+    observationVersion,
   ]);
   return (
     <Context.Provider
-      value={{ status, refresh, adopt, stopObservation: () => stop.current() }}
+      value={{
+        status,
+        refresh,
+        adopt,
+        stopObservation: () => stop.current(),
+        restartObservation: () => setObservationVersion((value) => value + 1),
+      }}
     >
       {children}
     </Context.Provider>
