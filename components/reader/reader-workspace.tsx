@@ -11,6 +11,8 @@ import { BionicControls } from "@/components/reader/bionic-controls";
 import { FocusControls } from "@/components/reader/focus-controls";
 import { ReadingContent } from "@/components/reader/reading-content";
 import { Icon } from "@/components/ui/icon";
+import { useSessionStore } from "@/stores/session";
+import { FocusModeToggle } from "@/components/focus-mode-toggle";
 export function ReaderWorkspace({
   document,
   initialParagraphIndex = 0,
@@ -20,6 +22,8 @@ export function ReaderWorkspace({
 }) {
   const { identity } = useApp();
   const policy = conditionPolicy(identity.participant.condition);
+  const focusMode = useSessionStore((state) => state.focusMode);
+  const focused = policy.focusMode && focusMode;
   const opened = useRef("");
   useEffect(() => {
     if (opened.current !== document.id) {
@@ -32,21 +36,24 @@ export function ReaderWorkspace({
       id="main-content"
       className="mx-auto max-w-[1440px] px-4 py-6 pb-28 sm:px-8 lg:px-10 lg:py-8"
     >
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/dashboard"
-          className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-primary"
-        >
-          <Icon name="back" />
-          My documents
-        </Link>
-        <span className="rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground">
-          {policy.typography ? "Reading workspace" : "Plain reader"}
-        </span>
-      </div>
+      {!focused && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <Link
+            href="/dashboard"
+            className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-primary"
+          >
+            <Icon name="back" />
+            My documents
+          </Link>
+          <span className="rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground">
+            {policy.typography ? "Reading workspace" : "Plain reader"}
+          </span>
+          <FocusModeToggle page="reader" />
+        </div>
+      )}
       <div
         className={
-          policy.typography
+          policy.typography && !focused
             ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:gap-8"
             : "mx-auto max-w-4xl"
         }
@@ -77,18 +84,20 @@ export function ReaderWorkspace({
             document={document}
             initialParagraphIndex={initialParagraphIndex}
           />
-          <footer className="mx-auto mt-10 flex max-w-[64ch] items-center justify-between gap-3 border-t pt-5 text-sm text-muted-foreground">
-            <span>End of document</span>
-            <Link
-              href="/dashboard"
-              className="inline-flex min-h-11 items-center gap-2 text-primary"
-            >
-              Back to documents
-              <Icon name="arrow" />
-            </Link>
-          </footer>
+          {!focused && (
+            <footer className="mx-auto mt-10 flex max-w-[64ch] items-center justify-between gap-3 border-t pt-5 text-sm text-muted-foreground">
+              <span>End of document</span>
+              <Link
+                href="/dashboard"
+                className="inline-flex min-h-11 items-center gap-2 text-primary"
+              >
+                Back to documents
+                <Icon name="arrow" />
+              </Link>
+            </footer>
+          )}
         </article>
-        {policy.typography && (
+        {policy.typography && !focused && (
           <ReaderTools>
             <BionicControls />
             <FocusControls />

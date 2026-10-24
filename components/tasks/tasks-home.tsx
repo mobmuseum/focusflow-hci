@@ -7,6 +7,8 @@ import { useApp } from "@/components/app-provider";
 import { BriefForm } from "@/components/tasks/brief-form";
 import { PlanDraft } from "@/components/tasks/plan-draft";
 import { Icon } from "@/components/ui/icon";
+import { DailyProgress } from "@/components/tasks/daily-progress";
+import { ProgressRing } from "@/components/tasks/progress-ring";
 export function TasksHome({ tasks }: { tasks: StudyTask[] }) {
   const policy = conditionPolicy(useApp().identity.participant.condition);
   const [draft, setDraft] = useState<{
@@ -30,10 +32,13 @@ export function TasksHome({ tasks }: { tasks: StudyTask[] }) {
         </p>
       </header>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-        <BriefForm
-          reviewing={!!draft}
-          onDraft={(plan, source) => setDraft({ plan, source })}
-        />
+        <div className="space-y-5">
+          <BriefForm
+            reviewing={!!draft}
+            onDraft={(plan, source) => setDraft({ plan, source })}
+          />
+          {policy.momentum && <DailyProgress />}
+        </div>
         {draft ? (
           <PlanDraft
             plan={draft.plan}
@@ -60,7 +65,19 @@ export function TasksHome({ tasks }: { tasks: StudyTask[] }) {
                         href={`/tasks/${task.id}`}
                         className="panel flex items-center gap-4 p-5 hover:border-primary"
                       >
-                        <Icon name="tasks" className="shrink-0 text-primary" />
+                        {policy.momentum ? (
+                          <ProgressRing
+                            completed={progress.completed}
+                            total={progress.total}
+                            label={`Progress for ${task.title}`}
+                            small
+                          />
+                        ) : (
+                          <Icon
+                            name="tasks"
+                            className="shrink-0 text-primary"
+                          />
+                        )}
                         <div className="min-w-0 flex-1">
                           <h3 className="break-words font-semibold">
                             {task.title}

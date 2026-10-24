@@ -112,6 +112,10 @@ export const taskRepository: TaskRepository = {
         case "complete": {
           const now = new Date().toISOString();
           if (step!.completed !== input.completed) {
+            if (input.completed)
+              db.prepare(
+                "UPDATE task_timers SET state='idle',remaining_ms=duration_ms,started_at=NULL,version=version+1 WHERE user_id = ? AND step_id = ? AND state IN ('running','paused')",
+              ).run(userId, input.stepId);
             db.prepare(
               "UPDATE subtasks SET completed = ?, completed_at = ? WHERE id = ? AND task_id = ?",
             ).run(
@@ -133,8 +137,22 @@ export const taskRepository: TaskRepository = {
           break;
         }
         case "remove":
+          if (
+            database()
+              .prepare(
+                "SELECT step_id FROM task_timers WHERE user_id = ? AND step_id = ? AND state IN ('running','paused')",
+              )
+              .get(userId, input.stepId)
+          )
+            throw new HttpError(
+              409,
+              "Reset this step's timer before removing the step.",
+            );
           if (task.steps.length <= 1)
             throw new HttpError(400, "Keep at least one step in the plan.");
+          db.prepare(
+            "DELETE FROM task_timers WHERE user_id = ? AND step_id = ?",
+          ).run(userId, input.stepId);
           db.prepare("DELETE FROM subtasks WHERE id = ? AND task_id = ?").run(
             input.stepId,
             taskId,

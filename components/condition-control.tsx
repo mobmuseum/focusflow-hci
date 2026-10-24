@@ -40,8 +40,9 @@ export function ConditionControl({ enabled }: { enabled: boolean }) {
         Local study testing
       </h2>
       <p className="my-3 text-sm text-muted-foreground">
-        Baseline uses the plain reader with all reading aids disabled. This
-        control is only available when local condition switching is enabled.
+        Baseline uses the plain reader and editable task checklists, with AI,
+        rings, timers and focus mode disabled. This control is only available
+        when local condition switching is enabled.
       </p>
       <label htmlFor="condition" className="text-sm font-semibold">
         Participant condition

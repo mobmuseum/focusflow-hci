@@ -2,7 +2,7 @@
 
 ## Accepted implementation decisions (24 October 2026)
 
-- Current session: Phase 0 and Phase 1 only. Build the bionic pure function before document import, then reader typography, bionic controls, line focus, and simplification. Validate and commit each step.
+- Phases 0 and 1 are implemented. The next authorized session implements Phase 2 only, retaining the established reading module. Validate and commit each implementation step.
 - Use SQLite for local development, with Node's built-in `node:sqlite` and a repository interface. No Supabase credentials or external database are required. All queries must enforce user ownership; SQLite has no row-level security.
 - Local accounts use salted scrypt password hashes and opaque, hashed, expiring session tokens in HttpOnly cookies. Device-only accounts are also available.
 - Participant conditions, privacy-safe telemetry, and accessibility are foundational, even though later phases below describe their broader study workflows.
@@ -11,6 +11,9 @@
 - Self-host Atkinson Hyperlegible Next and OpenDyslexic with their licenses. Omit unsupported approval, verification, and efficacy claims from the mockups.
 - Local SQLite needs a persistent writable filesystem. Deployment to Vercel requires a future storage adapter; hosting changes are outside this session.
 - Follow-up provider decision: use Google AI Studio's Gemini API through `@ai-sdk/google` and the existing Vercel AI SDK, replacing Claude. Default to the free-tier-eligible `gemini-3.5-flash-lite`; configure the model and server-only key in `.env.local`. Keep streaming, user-scoped caching, rate limits, condition checks, and telemetry privacy unchanged.
+- Phase 2 study decisions: baseline retains a plain editable task checklist but disables AI decomposition, rings, timers and focus mode. The daily ring measures unique completed steps toward a persisted user goal (default five), using the browser's local time zone.
+- Task drafts require review before saving; generated plans have 5–10 steps with 5–25-minute estimates. Manual edits allow 1–20 steps. Reuse `.txt`, `.md` and text-based PDF import, with a 16,000-character brief limit; DOCX/OCR and calendar scheduling remain outside this phase. Use explicit keyboard/touch reorder buttons in place of drag handles.
+- Task timers persist server timestamps and revisions in SQLite, with one timer per account. Completing a step stops its timer; time expiry never completes a step. Condition changes pause running timers. Focus mode is a user-controlled session flag, with a continuously visible escape action and no automatic adaptation yet.
 
 The original roadmap follows; these accepted decisions override conflicting details.
 

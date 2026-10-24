@@ -66,6 +66,12 @@ CREATE TABLE IF NOT EXISTS task_generation_cache (
   input_hash TEXT NOT NULL, result TEXT NOT NULL, expires_at INTEGER NOT NULL,
   PRIMARY KEY(user_id, input_hash)
 );
+CREATE TABLE IF NOT EXISTS task_timers (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL REFERENCES tasks(id), step_id TEXT NOT NULL REFERENCES subtasks(id),
+  duration_ms INTEGER NOT NULL, remaining_ms INTEGER NOT NULL, started_at INTEGER,
+  state TEXT NOT NULL CHECK(state IN ('running','paused','finished','idle')), version INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS checkins (
   id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id),
   mental_demand INTEGER, effort INTEGER, frustration INTEGER, fatigue INTEGER, created_at TEXT NOT NULL

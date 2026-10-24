@@ -3,9 +3,12 @@ import { Icon } from "@/components/ui/icon";
 import { DocumentImport } from "@/components/document-import";
 import { repository } from "@/lib/server/repository";
 import Link from "next/link";
+import { taskRepository } from "@/lib/server/task-repository";
+import { TaskOverview } from "@/components/tasks/task-overview";
 export default async function Dashboard() {
   const identity = await requirePageIdentity();
   const documents = repository.listDocuments(identity.userId);
+  const tasks = taskRepository.list(identity.userId);
   return (
     <main id="main-content" className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
       <section className="panel px-6 py-8 sm:p-10">
@@ -80,6 +83,7 @@ export default async function Dashboard() {
           </p>
         </section>
       </div>
+      <TaskOverview tasks={tasks} condition={identity.participant.condition} />
     </main>
   );
 }

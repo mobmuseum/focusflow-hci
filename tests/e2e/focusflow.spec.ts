@@ -471,6 +471,46 @@ for (const mobile of [false, true]) {
   });
 }
 
+test("reader focus mode preserves reading and provides button and keyboard exits", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await guest(page);
+  await importText(page);
+  await page
+    .getByRole("button", { name: "Enter focus mode", exact: true })
+    .click();
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Reading aids", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Reading text", exact: true }),
+  ).toContainText("Working memory holds");
+  await expect(
+    page.getByRole("button", { name: "Leave focus mode", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Enter focus mode", exact: true }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("heading", { name: "Reading aids", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Enter focus mode", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Leave focus mode", exact: true })
+    .click();
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toBeVisible();
+  await accessible(page);
+});
+
 function pdfFixture(pages: number): Buffer {
   const fontId = pages * 2 + 3;
   const objects: string[] = [];

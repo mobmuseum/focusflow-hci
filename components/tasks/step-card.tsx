@@ -16,6 +16,7 @@ export function StepCard({
   onMove,
   onComplete,
   onStart,
+  minimal = false,
 }: {
   step: StepContent & { completed?: boolean };
   index: number;
@@ -27,6 +28,7 @@ export function StepCard({
   onMove: (offset: number) => Promise<boolean>;
   onComplete?: (completed: boolean) => void;
   onStart?: () => void;
+  minimal?: boolean;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(!step.text);
@@ -95,39 +97,43 @@ export function StepCard({
             )}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-1 border-t pt-2">
-            <Button
-              ref={editButton}
-              variant="ghost"
-              disabled={busy}
-              aria-label={`Edit step ${index + 1}`}
-              onClick={() => setEditing(true)}
-            >
-              Edit
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={busy || index === 0}
-              aria-label={`Move step ${index + 1} up`}
-              onClick={() => void onMove(-1)}
-            >
-              <Icon name="up" />
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={busy || index === count - 1}
-              aria-label={`Move step ${index + 1} down`}
-              onClick={() => void onMove(1)}
-            >
-              <Icon name="down" />
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={busy || count <= 1}
-              aria-label={`Remove step ${index + 1}`}
-              onClick={() => setRemoving(true)}
-            >
-              Remove
-            </Button>
+            {!minimal && (
+              <>
+                <Button
+                  ref={editButton}
+                  variant="ghost"
+                  disabled={busy}
+                  aria-label={`Edit step ${index + 1}`}
+                  onClick={() => setEditing(true)}
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={busy || index === 0}
+                  aria-label={`Move step ${index + 1} up`}
+                  onClick={() => void onMove(-1)}
+                >
+                  <Icon name="up" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={busy || index === count - 1}
+                  aria-label={`Move step ${index + 1} down`}
+                  onClick={() => void onMove(1)}
+                >
+                  <Icon name="down" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={busy || count <= 1}
+                  aria-label={`Remove step ${index + 1}`}
+                  onClick={() => setRemoving(true)}
+                >
+                  Remove
+                </Button>
+              </>
+            )}
             {onStart && !step.completed && (
               <Button
                 variant="outline"

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/components/app-provider";
@@ -7,9 +7,41 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { track, flushTelemetry } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
+import { useSessionStore } from "@/stores/session";
+import { conditionPolicy } from "@/lib/condition";
+import { changeFocusMode } from "@/lib/focus-mode";
+import { FocusModeToggle } from "@/components/focus-mode-toggle";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { identity, ready, saveError, retry } = useApp();
   const path = usePathname();
+  const focusMode = useSessionStore((state) => state.focusMode);
+  const focused =
+    conditionPolicy(identity.participant.condition).focusMode && focusMode;
+  const previousPath = useRef(path);
+  useEffect(() => {
+    if (previousPath.current !== path && useSessionStore.getState().focusMode)
+      changeFocusMode(
+        false,
+        previousPath.current.startsWith("/read/") ? "reader" : "tasks",
+        "navigation",
+      );
+    previousPath.current = path;
+  }, [path]);
+  useEffect(() => {
+    if (!focused) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        changeFocusMode(
+          false,
+          path.startsWith("/read/") ? "reader" : "tasks",
+          "escape",
+        );
+      }
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [focused, path]);
   useEffect(() => {
     track("page_viewed", {
       page: path.startsWith("/read/")
@@ -29,82 +61,96 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
   return (
     <>
-      <header className="sticky top-0 z-40 border-b bg-background">
-        <div className="mx-auto flex min-h-[76px] max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-8 lg:px-10">
-          <Link
-            href="/dashboard"
-            className="flex min-h-11 items-center gap-2.5 text-xl font-bold tracking-tight text-primary sm:text-2xl"
-          >
-            <span className="rounded-md bg-primary p-2 text-primary-foreground">
-              <Icon name="book" />
+      {focused ? (
+        <header className="sticky top-0 z-40 border-b bg-background">
+          <div className="mx-auto flex min-h-[76px] max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
+            <span className="font-bold text-primary">
+              FocusFlow · Focus mode
             </span>
-            FocusFlow
-          </Link>
-          <nav
-            aria-label="Main navigation"
-            className="order-3 flex w-full items-center gap-6 text-sm sm:order-none sm:w-auto sm:flex-1 sm:pl-4"
-          >
+            <FocusModeToggle
+              page={path.startsWith("/read/") ? "reader" : "tasks"}
+              exit
+            />
+          </div>
+        </header>
+      ) : (
+        <header className="sticky top-0 z-40 border-b bg-background">
+          <div className="mx-auto flex min-h-[76px] max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-8 lg:px-10">
             <Link
               href="/dashboard"
-              aria-current={path === "/dashboard" ? "page" : undefined}
-              className={cn(
-                "inline-flex min-h-11 items-center border-b-2 border-transparent",
-                path === "/dashboard"
-                  ? "border-primary font-semibold text-primary"
-                  : "text-muted-foreground",
-              )}
+              className="flex min-h-11 items-center gap-2.5 text-xl font-bold tracking-tight text-primary sm:text-2xl"
             >
-              My documents
+              <span className="rounded-md bg-primary p-2 text-primary-foreground">
+                <Icon name="book" />
+              </span>
+              FocusFlow
             </Link>
-            <Link
-              href="/tasks"
-              aria-current={path.startsWith("/tasks") ? "page" : undefined}
-              className={cn(
-                "inline-flex min-h-11 items-center border-b-2 border-transparent",
-                path.startsWith("/tasks")
-                  ? "border-primary font-semibold text-primary"
-                  : "text-muted-foreground",
-              )}
+            <nav
+              aria-label="Main navigation"
+              className="order-3 flex w-full items-center gap-6 text-sm sm:order-none sm:w-auto sm:flex-1 sm:pl-4"
             >
-              Tasks
-            </Link>
-            <Link
-              href="/settings"
-              aria-current={path === "/settings" ? "page" : undefined}
-              className={cn(
-                "inline-flex min-h-11 items-center border-b-2 border-transparent",
-                path === "/settings"
-                  ? "border-primary font-semibold text-primary"
-                  : "text-muted-foreground",
-              )}
-            >
-              Preferences
-            </Link>
-          </nav>
-          <div className="flex items-center gap-2 sm:gap-4">
-            <span className="hidden rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground sm:inline-flex">
-              {identity.participant.condition === "baseline"
-                ? "Plain reader"
-                : "Your pace, your space"}
-            </span>
-            <span
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-tint text-sm font-bold text-primary"
-              aria-label={`Signed in as ${identity.displayName}`}
-            >
-              {identity.displayName.slice(0, 2).toUpperCase()}
-            </span>
-            <Button
-              variant="ghost"
-              disabled={!ready}
-              onClick={() => void signOut()}
-              aria-label="Sign out"
-              className="px-2.5"
-            >
-              <Icon name="logout" />
-            </Button>
+              <Link
+                href="/dashboard"
+                aria-current={path === "/dashboard" ? "page" : undefined}
+                className={cn(
+                  "inline-flex min-h-11 items-center border-b-2 border-transparent",
+                  path === "/dashboard"
+                    ? "border-primary font-semibold text-primary"
+                    : "text-muted-foreground",
+                )}
+              >
+                My documents
+              </Link>
+              <Link
+                href="/tasks"
+                aria-current={path.startsWith("/tasks") ? "page" : undefined}
+                className={cn(
+                  "inline-flex min-h-11 items-center border-b-2 border-transparent",
+                  path.startsWith("/tasks")
+                    ? "border-primary font-semibold text-primary"
+                    : "text-muted-foreground",
+                )}
+              >
+                Tasks
+              </Link>
+              <Link
+                href="/settings"
+                aria-current={path === "/settings" ? "page" : undefined}
+                className={cn(
+                  "inline-flex min-h-11 items-center border-b-2 border-transparent",
+                  path === "/settings"
+                    ? "border-primary font-semibold text-primary"
+                    : "text-muted-foreground",
+                )}
+              >
+                Preferences
+              </Link>
+            </nav>
+            <div className="flex items-center gap-2 sm:gap-4">
+              <span className="hidden rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground sm:inline-flex">
+                {identity.participant.condition === "baseline"
+                  ? "Plain reader"
+                  : "Your pace, your space"}
+              </span>
+              <span
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-tint text-sm font-bold text-primary"
+                aria-label={`Signed in as ${identity.displayName}`}
+              >
+                {identity.displayName.slice(0, 2).toUpperCase()}
+              </span>
+              <Button
+                variant="ghost"
+                disabled={!ready}
+                onClick={() => void signOut()}
+                aria-label="Sign out"
+                className="px-2.5"
+              >
+                <Icon name="logout" />
+              </Button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
       {saveError && (
         <div
           className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-3 text-sm"

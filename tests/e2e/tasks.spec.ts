@@ -5,6 +5,10 @@ async function signIn(page: Page) {
   await page.getByRole("button", { name: "Continue on this device" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.getByRole("link", { name: "Tasks", exact: true }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(
+    page.getByRole("button", { name: /Create a plan manually|New checklist/ }),
+  ).toBeEnabled();
 }
 async function manualPlan(page: Page) {
   await page
@@ -52,6 +56,22 @@ test("tasks: manual editing, keyboard reordering and completion persist", async 
     .getByRole("checkbox", { name: "Complete step 1", exact: true })
     .click();
   await expect(page.getByText(/1 of 2 steps complete/)).toBeVisible();
+  await expect(
+    page.getByRole("progressbar", { name: "Task progress", exact: true }),
+  ).toHaveAttribute("aria-valuenow", "1");
+  await expect(
+    page.getByRole("progressbar", { name: "Daily step goal", exact: true }),
+  ).toHaveAttribute("aria-valuenow", "1");
+  await page
+    .getByRole("button", { name: "Adjust daily goal", exact: true })
+    .click();
+  await page
+    .getByRole("spinbutton", { name: "Daily step goal", exact: true })
+    .fill("3");
+  await page.getByRole("button", { name: "Save goal", exact: true }).click();
+  await expect(
+    page.getByRole("progressbar", { name: "Daily step goal", exact: true }),
+  ).toHaveAttribute("aria-valuemax", "3");
   await page.reload();
   await expect(
     page.getByRole("checkbox", { name: "Complete step 1", exact: true }),
@@ -63,7 +83,11 @@ test("tasks: manual editing, keyboard reordering and completion persist", async 
   await page.getByRole("button", { name: "Save step", exact: true }).click();
   await expect(list).toContainText("<script>safe text</script>");
   await expect(list.locator("script")).toHaveCount(0);
+  await expect(
+    page.getByRole("progressbar", { name: "Daily step goal", exact: true }),
+  ).toHaveAttribute("aria-valuemax", "3");
   await accessible(page);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await page.screenshot({
     path: "test-results/task-workspace.png",
     fullPage: true,
@@ -135,6 +159,13 @@ test("tasks: baseline keeps checklists and blocks AI planning", async ({
     page.getByRole("button", { name: "Break into steps", exact: true }),
   ).toHaveCount(0);
   await manualPlan(page);
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Enter focus mode", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Work timer", exact: true }),
+  ).toHaveCount(0);
   await page
     .getByRole("checkbox", { name: "Complete step 1", exact: true })
     .click();
@@ -148,4 +179,111 @@ test("tasks: baseline keeps checklists and blocks AI planning", async ({
     ).status(),
   ).toBe(403);
   await accessible(page);
+});
+
+test("tasks: timer restores after reload, completion stops it, and focus mode stays escapable", async ({
+  page,
+}) => {
+  await signIn(page);
+  await manualPlan(page);
+  await page
+    .getByRole("button", { name: "Work on step 1", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Pause timer", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Pause timer", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Resume timer", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Resume timer", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Pause timer", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("checkbox", { name: "Complete step 1", exact: true })
+    .click();
+  await expect(page.getByText(/1 of 2 steps complete/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Pause timer", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Enter focus mode", exact: true })
+    .click();
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Leave focus mode", exact: true }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("heading", { name: "Work timer", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("progressbar", { name: "Daily step goal", exact: true }),
+  ).toHaveCount(0);
+  await accessible(page);
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Enter focus mode", exact: true }),
+  ).toBeFocused();
+  await page
+    .getByRole("button", { name: "Start next step (15 min)", exact: true })
+    .click();
+  await expect(page.getByRole("timer")).toHaveText(/^(15:00|14:\d{2})$/);
+  await page.getByRole("button", { name: "Reset timer", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Pause timer", exact: true }),
+  ).toHaveCount(0);
+});
+
+test.describe("tasks: mobile", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test("task controls fit, work by touch and meet contrast in all themes", async ({
+    page,
+  }) => {
+    await signIn(page);
+    await manualPlan(page);
+    await page
+      .getByRole("button", { name: "Work on step 1", exact: true })
+      .tap();
+    await expect(
+      page.getByRole("button", { name: "Pause timer", exact: true }),
+    ).toBeVisible();
+    for (const theme of ["light", "dark", "contrast"]) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+      }, theme);
+      await accessible(page);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await page.evaluate(() =>
+        window.scrollTo({ top: 0, behavior: "instant" }),
+      );
+      await page.screenshot({
+        path: `test-results/tasks-mobile-${theme}.png`,
+        fullPage: true,
+      });
+    }
+    await page
+      .getByRole("button", { name: "Enter focus mode", exact: true })
+      .tap();
+    await expect(
+      page.getByRole("button", { name: "Leave focus mode", exact: true }),
+    ).toBeInViewport();
+    await page
+      .getByRole("button", { name: "Leave focus mode", exact: true })
+      .tap();
+    await expect(
+      page.getByRole("navigation", { name: "Main navigation" }),
+    ).toBeVisible();
+  });
 });

@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("@/lib/server/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/server/auth")>()),
   requireIdentity: vi.fn(),
@@ -6,11 +6,17 @@ vi.mock("@/lib/server/auth", async (importOriginal) => ({
 import { POST } from "@/app/api/tasks/route";
 import { GET, PATCH } from "@/app/api/tasks/[taskId]/route";
 import { PATCH as setGoal } from "@/app/api/tasks/progress/route";
+import {
+  GET as getTimer,
+  PATCH as setTimer,
+} from "@/app/api/tasks/[taskId]/timer/route";
 import { createUser, requireIdentity } from "@/lib/server/auth";
 import { repository } from "@/lib/server/repository";
 import { taskRepository } from "@/lib/server/task-repository";
 import { telemetryEventSchema } from "@/lib/telemetry-schema";
 import { randomUUID } from "node:crypto";
+import { PATCH as changeCondition } from "@/app/api/participant/route";
+import { changeTaskTimer, readTaskTimer } from "@/lib/server/task-timer";
 let userId: string;
 function request(body: unknown, origin = "http://localhost:3000") {
   return new Request("http://localhost:3000/api/tasks", {
@@ -26,6 +32,30 @@ function request(body: unknown, origin = "http://localhost:3000") {
 beforeEach(() => {
   userId = createUser("Task user", null, null);
   vi.mocked(requireIdentity).mockResolvedValue(repository.identity(userId)!);
+});
+afterEach(() => vi.unstubAllEnvs());
+it("pauses a running timer when the participant condition changes", async () => {
+  vi.stubEnv("ALLOW_CONDITION_SWITCH", "true");
+  const task = taskRepository.create(userId, {
+    title: "Work",
+    source: "manual",
+    steps: [{ text: "Read", estMinutes: 5 }],
+  });
+  changeTaskTimer(
+    userId,
+    task.id,
+    { action: "start", stepId: task.steps[0]!.id, version: null },
+    Date.now() - 5000,
+  );
+  expect(
+    (await changeCondition(request({ condition: "baseline" }))).status,
+  ).toBe(200);
+  expect(readTaskTimer(userId)).toMatchObject({
+    state: "paused",
+    startedAt: null,
+  });
+  expect(readTaskTimer(userId)!.remainingMs).toBeLessThan(300000);
+  expect(repository.identity(userId)!.participant.condition).toBe("baseline");
 });
 it("keeps manual task creation/completion available in baseline while rejecting AI and goal scaffolds", async () => {
   const identity = repository.identity(userId)!;
@@ -55,6 +85,16 @@ it("keeps manual task creation/completion available in baseline while rejecting 
   expect((await setGoal(request({ goal: 5, timeZone: "UTC" }))).status).toBe(
     403,
   );
+  const context = { params: Promise.resolve({ taskId: task.id }) };
+  expect((await getTimer(request({}), context)).status).toBe(403);
+  expect(
+    (
+      await setTimer(
+        request({ action: "start", stepId: task.steps[0].id, version: null }),
+        context,
+      )
+    ).status,
+  ).toBe(403);
 });
 it("enforces same-origin and ownership at the API", async () => {
   const task = taskRepository.create(userId, {
