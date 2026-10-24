@@ -1,17 +1,14 @@
 "use client";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
 export function ParagraphSimplifyButton({
   paragraphIndex,
-  active,
   busy,
   tooLong,
   onSimplify,
 }: {
   paragraphIndex: number;
-  active: boolean;
   busy: boolean;
   tooLong: boolean;
   onSimplify: () => void;
@@ -31,10 +28,7 @@ export function ParagraphSimplifyButton({
         variant="outline"
         aria-label={label}
         disabled={busy || tooLong}
-        className={cn(
-          "sticky top-40 h-11 w-11 px-0 text-muted-foreground hover:border-primary hover:bg-tint hover:text-primary sm:top-24",
-          active && "border-primary bg-tint text-primary",
-        )}
+        className="sticky top-40 h-11 w-11 border-primary bg-tint px-0 text-primary hover:bg-muted sm:top-24"
         onClick={onSimplify}
       >
         <Icon name="spark" />

@@ -315,6 +315,7 @@ test("inline simplification, selection popup, original and unavailable state", a
   );
   await guest(page);
   await importText(page);
+  await page.getByRole("switch", { name: "Line focus", exact: true }).click();
   await page
     .getByRole("button", { name: "Simplify paragraph 1", exact: true })
     .click();
@@ -379,6 +380,10 @@ for (const mobile of [false, true]) {
       });
       await guest(page);
       await importText(page, paragraphs.join("\n\n"));
+      const paragraphActions = page.getByRole("button", {
+        name: /^Simplify paragraph \d+$/,
+      });
+      await expect(paragraphActions).toHaveCount(0);
       const tools = async () => {
         if (mobile)
           await page
@@ -397,7 +402,12 @@ for (const mobile of [false, true]) {
       const later = page.locator('[data-paragraph-index="1"]');
       await later.click();
       await expect(later).toHaveAttribute("data-focus-active", "true");
+      await expect(paragraphActions).toHaveCount(1);
+      await expect(paragraphActions).toHaveAccessibleName(
+        "Simplify paragraph 2",
+      );
       const earlier = page.locator('[data-paragraph-index="0"]');
+      const earlierWidth = (await earlier.boundingBox())!.width;
       await earlier.evaluate((element) => {
         const rect = element.getBoundingClientRect();
         window.scrollTo({
@@ -405,6 +415,10 @@ for (const mobile of [false, true]) {
           behavior: "instant",
         });
       });
+      await earlier.click();
+      await expect(earlier).toHaveAttribute("data-focus-active", "true");
+      await expect(paragraphActions).toHaveCount(1);
+      expect((await earlier.boundingBox())!.width).toBe(earlierWidth);
       const button = page.getByRole("button", {
         name: "Simplify paragraph 1",
         exact: true,
@@ -427,13 +441,23 @@ for (const mobile of [false, true]) {
 
       await tools();
       await page
+        .getByRole("combobox", { name: "Focus unit", exact: true })
+        .selectOption("sentence");
+      if (mobile) await page.keyboard.press("Escape");
+      await later.locator("[data-focus-index]").first().click();
+      await expect(paragraphActions).toHaveCount(1);
+      await expect(paragraphActions).toHaveAccessibleName(
+        "Simplify paragraph 2",
+      );
+      await paragraphActions.click();
+      await expect.poll(() => selections).toEqual(paragraphs);
+      await expect(card).toContainText("A simpler explanation");
+      await tools();
+      await page
         .getByRole("switch", { name: "Line focus", exact: true })
         .click();
       if (mobile) await page.keyboard.press("Escape");
-      await page
-        .getByRole("button", { name: "Simplify paragraph 2", exact: true })
-        .click();
-      await expect.poll(() => selections).toEqual(paragraphs);
+      await expect(paragraphActions).toHaveCount(0);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,

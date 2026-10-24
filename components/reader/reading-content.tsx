@@ -90,8 +90,9 @@ export function ReadingContent({
       {policy.simplify && (
         <p className="mb-5 flex items-start gap-2 border-b pb-4 text-xs leading-relaxed text-muted-foreground">
           <Icon name="spark" className="shrink-0" />
-          Use the sparkle beside a paragraph for a simpler explanation, or
-          select a passage of up to 6,000 characters.
+          {enabled
+            ? "Use the sparkle beside the highlighted paragraph for a simpler explanation, or select a passage of up to 6,000 characters."
+            : "Select a passage of up to 6,000 characters for a simpler explanation."}
         </p>
       )}
       <div
@@ -113,6 +114,7 @@ export function ReadingContent({
                 className={cn(
                   "mb-6",
                   policy.simplify &&
+                    enabled &&
                     "grid grid-cols-[minmax(0,1fr)_2.75rem] items-start gap-1 sm:gap-2",
                 )}
               >
@@ -162,10 +164,9 @@ export function ReadingContent({
                     />
                   )}
                 </p>
-                {policy.simplify && (
+                {policy.simplify && enabled && paragraphIndex === pIndex && (
                   <ParagraphSimplifyButton
                     paragraphIndex={pIndex}
-                    active={enabled && paragraphIndex === pIndex}
                     busy={!!simplify.result?.busy}
                     tooLong={paragraph.text.length > 6000}
                     onSimplify={() =>
