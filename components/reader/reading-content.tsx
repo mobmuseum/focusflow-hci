@@ -12,6 +12,7 @@ import { SimplificationCard } from "@/components/reader/simplification-card";
 import { ParagraphSimplifyButton } from "@/components/reader/paragraph-simplify-button";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { useAdaptive } from "@/components/adaptive/adaptive-provider";
 
 export function ReadingContent({
   document,
@@ -23,6 +24,7 @@ export function ReadingContent({
   const { identity } = useApp();
   const settings = useReaderSettings();
   const policy = conditionPolicy(identity.participant.condition);
+  const { density } = useAdaptive();
   const enabled = policy.lineFocus && settings.lineFocus;
   const focus = useLineFocus(
     document,
@@ -101,7 +103,15 @@ export function ReadingContent({
         aria-label="Reading text"
         aria-describedby={enabled ? hintId : undefined}
         tabIndex={enabled ? 0 : undefined}
-        className="reader-copy mx-auto max-w-[64ch] rounded-md"
+        data-reader-density={density}
+        className={cn(
+          "reader-copy mx-auto rounded-md",
+          density === "minimal"
+            ? "max-w-[52ch]"
+            : density === "reduced"
+              ? "max-w-[58ch]"
+              : "max-w-[64ch]",
+        )}
         style={readerStyle(settings, identity.participant.condition)}
       >
         {document.paragraphs.map((paragraph, pIndex) => {
@@ -129,7 +139,9 @@ export function ReadingContent({
                       settings.granularity === "paragraph" &&
                       (current
                         ? "rounded-r-md border-primary bg-tint text-foreground"
-                        : "text-muted-foreground"),
+                        : density === "full"
+                          ? "text-foreground"
+                          : "text-muted-foreground"),
                   )}
                 >
                   {settings.granularity === "sentence" && enabled ? (
@@ -145,7 +157,9 @@ export function ReadingContent({
                             "[scroll-margin-top:12rem]",
                             active
                               ? "rounded-sm bg-tint text-foreground underline decoration-primary decoration-2 underline-offset-4"
-                              : "text-muted-foreground",
+                              : density === "full"
+                                ? "text-foreground"
+                                : "text-muted-foreground",
                           )}
                         >
                           <BionicText

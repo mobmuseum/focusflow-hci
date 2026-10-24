@@ -13,6 +13,7 @@ import { ReadingContent } from "@/components/reader/reading-content";
 import { Icon } from "@/components/ui/icon";
 import { useSessionStore } from "@/stores/session";
 import { FocusModeToggle } from "@/components/focus-mode-toggle";
+import { useAdaptive } from "@/components/adaptive/adaptive-provider";
 export function ReaderWorkspace({
   document,
   initialParagraphIndex = 0,
@@ -24,6 +25,7 @@ export function ReaderWorkspace({
   const policy = conditionPolicy(identity.participant.condition);
   const focusMode = useSessionStore((state) => state.focusMode);
   const focused = policy.focusMode && focusMode;
+  const { density } = useAdaptive();
   const opened = useRef("");
   useEffect(() => {
     if (opened.current !== document.id) {
@@ -53,7 +55,7 @@ export function ReaderWorkspace({
       )}
       <div
         className={
-          policy.typography && !focused
+          policy.typography && !focused && density === "full"
             ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:gap-8"
             : "mx-auto max-w-4xl"
         }
@@ -97,12 +99,24 @@ export function ReaderWorkspace({
             </footer>
           )}
         </article>
-        {policy.typography && !focused && (
+        {policy.typography && !focused && density === "full" && (
           <ReaderTools>
             <BionicControls />
             <FocusControls />
             <TypographyControls compact />
           </ReaderTools>
+        )}
+        {policy.typography && !focused && density !== "full" && (
+          <details className="panel mx-auto mt-5 w-full max-w-4xl p-5">
+            <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+              Expand reading aids
+            </summary>
+            <div className="mt-4 space-y-5">
+              <BionicControls />
+              <FocusControls />
+              <TypographyControls compact />
+            </div>
+          </details>
         )}
       </div>
     </main>

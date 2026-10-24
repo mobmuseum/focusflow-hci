@@ -1,0 +1,134 @@
+"use client";
+import { useEffect, useRef } from "react";
+import { useAdaptive } from "@/components/adaptive/adaptive-provider";
+import { WorkloadCheckin } from "@/components/adaptive/workload-checkin";
+import { Button } from "@/components/ui/button";
+import {
+  densityExplanations,
+  type Density,
+  type WorkloadItem,
+} from "@/lib/adaptive-engine";
+
+const densities: Density[] = ["full", "reduced", "minimal"];
+export function DensityControls() {
+  const adaptive = useAdaptive();
+  const pair = useRef(0);
+  const previousOpen = useRef(false);
+  useEffect(() => {
+    if (previousOpen.current && !adaptive.checkinOpen) pair.current++;
+    previousOpen.current = adaptive.checkinOpen;
+  }, [adaptive.checkinOpen]);
+  if (!adaptive.enabled || !adaptive.working) return null;
+  const items: readonly WorkloadItem[] =
+    pair.current % 2 === 0
+      ? ["mentalDemand", "effort"]
+      : ["frustration", "fatigue"];
+  return (
+    <div className="border-b bg-background" data-density={adaptive.density}>
+      <div className="mx-auto max-w-[1440px] px-4 py-3 sm:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Layout density"
+          >
+            <span className="mr-1 text-xs font-semibold">Layout</span>
+            {densities.map((value) => (
+              <Button
+                key={value}
+                variant={adaptive.density === value ? "default" : "outline"}
+                aria-pressed={adaptive.density === value}
+                disabled={adaptive.busy}
+                onClick={() => void adaptive.selectDensity(value)}
+                className="px-3 capitalize"
+              >
+                {value}
+              </Button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="ghost"
+              disabled={
+                adaptive.busy ||
+                adaptive.checkinOpen ||
+                adaptive.activity.onBreak
+              }
+              onClick={() => adaptive.openCheckin()}
+            >
+              Check in now
+            </Button>
+            <details className="relative">
+              <summary className="flex min-h-11 cursor-pointer items-center rounded-md border px-3 text-sm font-semibold">
+                Why this layout?
+              </summary>
+              <div className="absolute right-0 z-50 mt-2 w-[min(320px,85vw)] rounded-lg border bg-card p-4 text-sm shadow-calm">
+                <p>
+                  {adaptive.preferences.mode === "automatic"
+                    ? "Automatic changes are on."
+                    : "You control the layout. Automatic changes are off."}
+                </p>
+                <p className="mt-2">
+                  {densityExplanations[adaptive.recommendation.reason]}
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Activity uses counts only. It cannot tell whether you are
+                  paying attention. Automatic changes wait at least two minutes;
+                  new check-ins apply immediately.
+                </p>
+                <Button
+                  variant="outline"
+                  className="mt-3"
+                  disabled={adaptive.busy}
+                  onClick={() =>
+                    void adaptive.selectDensity(
+                      adaptive.recommendation.density,
+                      "recommendation",
+                    )
+                  }
+                >
+                  Use suggestion: {adaptive.recommendation.density}
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="mt-2"
+                  disabled={adaptive.busy}
+                  onClick={() =>
+                    void adaptive.savePreferences({
+                      ...adaptive.preferences,
+                      mode:
+                        adaptive.preferences.mode === "automatic"
+                          ? "manual"
+                          : "automatic",
+                      density: adaptive.density,
+                    })
+                  }
+                >
+                  {adaptive.preferences.mode === "automatic"
+                    ? "Pause automatic changes"
+                    : "Enable automatic changes"}
+                </Button>
+              </div>
+            </details>
+          </div>
+        </div>
+        <p className="sr-only" role="status">
+          {adaptive.density} layout.{" "}
+          {adaptive.preferences.mode === "automatic"
+            ? densityExplanations[adaptive.recommendation.reason]
+            : "Manual layout selected."}
+        </p>
+        {adaptive.error && !adaptive.checkinOpen && (
+          <p role="alert" className="mt-2 text-sm text-destructive">
+            {adaptive.error}
+          </p>
+        )}
+        {adaptive.checkinOpen && (
+          <div className="mt-3">
+            <WorkloadCheckin key={pair.current} items={items} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

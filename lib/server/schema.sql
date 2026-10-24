@@ -80,3 +80,7 @@ CREATE TABLE IF NOT EXISTS summaries (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), document_id TEXT REFERENCES documents(id),
   position INTEGER NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS adaptive_preferences (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  preferences TEXT NOT NULL
+);

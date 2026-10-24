@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { conditionSchema } from "@/lib/condition";
+import {
+  checkinSchema,
+  densitySchema,
+  densityReasons,
+  signalSchema,
+} from "@/lib/adaptive-engine";
 const id = z.string().uuid();
 const entry = <T extends string, P extends z.ZodRawShape>(
   type: T,
@@ -147,6 +153,57 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
   entry("simplify_original_toggled", { docId: id, visible: z.boolean() }),
   entry("simplify_reported", { docId: id }),
   entry("tab_visibility_changed", { visible: z.boolean() }),
+  entry("adaptive_preferences_changed", {
+    mode: z.enum(["manual", "automatic"]),
+    density: densitySchema,
+    checkins: z.boolean(),
+    checkinMinutes: z.number().int().min(5).max(60),
+    breaks: z.boolean(),
+    breakMinutes: z.number().int().min(5).max(90),
+    recovery: z.boolean(),
+  }),
+  entry("checkin_shown", { source: z.enum(["scheduled", "manual"]) }),
+  entry("checkin_completed", { checkinId: id, scores: checkinSchema }),
+  entry("checkin_skipped", {}),
+  entry("adaptive_evaluated", {
+    version: z.literal("density-v1"),
+    signals: signalSchema,
+    scores: checkinSchema.optional(),
+    density: densitySchema,
+    reason: z.enum(densityReasons),
+    applied: z.boolean(),
+  }),
+  entry("density_changed", {
+    density: densitySchema,
+    source: z.enum(["manual", "automatic", "recommendation", "escape"]),
+  }),
+  entry("adaptive_action_failed", {
+    action: z.enum(["preferences", "checkin"]),
+    code: z.enum(["network", "unavailable"]),
+  }),
+  entry("break_prompt_shown", {
+    activeMinutes: z.number().int().min(0).max(1440),
+  }),
+  entry("break_action", {
+    action: z.enum(["start", "snooze", "dismiss", "return"]),
+    durationSeconds: z.number().int().nonnegative().max(86400),
+  }),
+  entry("recovery_shown", {
+    docId: id,
+    paragraphIndex: z.number().int().nonnegative(),
+    sentenceIndex: z.number().int().nonnegative(),
+    reason: z.enum(["break", "away"]),
+  }),
+  entry("recovery_action", {
+    docId: id,
+    action: z.enum(["resume", "previous", "dismiss"]),
+  }),
+  entry("summary_requested", { docId: id }),
+  entry("summary_completed", { docId: id, cached: z.boolean() }),
+  entry("summary_failed", {
+    docId: id,
+    code: z.enum(["network", "unavailable", "rate_limit", "cancelled"]),
+  }),
 ]);
 export type TelemetryEvent = z.infer<typeof telemetryEventSchema>;
 export type EventType = TelemetryEvent["type"];

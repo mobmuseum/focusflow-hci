@@ -11,9 +11,13 @@ import { useSessionStore } from "@/stores/session";
 import { conditionPolicy } from "@/lib/condition";
 import { changeFocusMode } from "@/lib/focus-mode";
 import { FocusModeToggle } from "@/components/focus-mode-toggle";
+import { useAdaptive } from "@/components/adaptive/adaptive-provider";
+import { DensityControls } from "@/components/adaptive/density-controls";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { identity, ready, saveError, retry } = useApp();
   const path = usePathname();
+  const adaptive = useAdaptive();
+  const minimal = adaptive.density === "minimal";
   const focusMode = useSessionStore((state) => state.focusMode);
   const focused =
     conditionPolicy(identity.participant.condition).focusMode && focusMode;
@@ -61,16 +65,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
   return (
     <>
-      {focused ? (
+      {focused || minimal ? (
         <header className="sticky top-0 z-40 border-b bg-background">
           <div className="mx-auto flex min-h-[76px] max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
             <span className="font-bold text-primary">
-              FocusFlow · Focus mode
+              FocusFlow · {focused ? "Focus mode" : "Minimal layout"}
             </span>
-            <FocusModeToggle
-              page={path.startsWith("/read/") ? "reader" : "tasks"}
-              exit
-            />
+            <div className="flex flex-wrap gap-2">
+              {minimal && (
+                <Button
+                  variant="outline"
+                  disabled={adaptive.busy}
+                  onClick={() => void adaptive.selectDensity("full", "escape")}
+                >
+                  Return to Full
+                </Button>
+              )}
+              {focused && (
+                <FocusModeToggle
+                  page={path.startsWith("/read/") ? "reader" : "tasks"}
+                  exit
+                />
+              )}
+            </div>
           </div>
         </header>
       ) : (
@@ -151,6 +168,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
       )}
+      <DensityControls />
       {saveError && (
         <div
           className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-3 text-sm"

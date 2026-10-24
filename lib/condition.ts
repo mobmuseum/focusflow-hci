@@ -15,6 +15,10 @@ export function conditionPolicy(condition: Condition) {
     momentum: enabled,
     timer: enabled,
     focusMode: enabled,
+    checkins: enabled,
+    adaptive: enabled,
+    breaks: enabled,
+    recovery: enabled,
   } as const;
 }
 

@@ -2,6 +2,8 @@ import { requirePageIdentity } from "@/lib/server/auth";
 import { repository } from "@/lib/server/repository";
 import { AppProvider } from "@/components/app-provider";
 import { AppShell } from "@/components/app-shell";
+import { AdaptiveProvider } from "@/components/adaptive/adaptive-provider";
+import { adaptiveRepository } from "@/lib/server/adaptive-repository";
 export default async function AppLayout({
   children,
 }: {
@@ -13,7 +15,11 @@ export default async function AppLayout({
       identity={identity}
       initialSettings={repository.settings(identity.userId)}
     >
-      <AppShell>{children}</AppShell>
+      <AdaptiveProvider
+        initialPreferences={adaptiveRepository.preferences(identity.userId)}
+      >
+        <AppShell>{children}</AppShell>
+      </AdaptiveProvider>
     </AppProvider>
   );
 }

@@ -26,6 +26,7 @@ import { TaskTimerPanel } from "@/components/tasks/task-timer";
 import { FocusModeToggle } from "@/components/focus-mode-toggle";
 import { useSessionStore } from "@/stores/session";
 import { cn } from "@/lib/utils";
+import { useAdaptive } from "@/components/adaptive/adaptive-provider";
 type WithoutRevision<T> = T extends unknown
   ? Omit<T, "version" | "timeZone">
   : never;
@@ -35,6 +36,8 @@ export function TaskWorkspace({ initialTask }: { initialTask: StudyTask }) {
   const [task, setTask] = useState(initialTask);
   const focusMode = useSessionStore((state) => state.focusMode);
   const focused = policy.focusMode && focusMode;
+  const { density } = useAdaptive();
+  const compact = focused || density !== "full";
   const clock = useTaskTimer(task.id, policy.timer, task.version);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -142,7 +145,7 @@ export function TaskWorkspace({ initialTask }: { initialTask: StudyTask }) {
       id="main-content"
       className={cn(
         "mx-auto px-4 py-8 sm:px-8",
-        focused || !policy.timer ? "max-w-5xl" : "max-w-[1440px]",
+        compact || !policy.timer ? "max-w-5xl" : "max-w-[1440px]",
       )}
     >
       {!focused && (
@@ -159,7 +162,7 @@ export function TaskWorkspace({ initialTask }: { initialTask: StudyTask }) {
       )}
       <div
         className={cn(
-          !focused &&
+          !compact &&
             policy.timer &&
             "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]",
         )}
@@ -228,7 +231,7 @@ export function TaskWorkspace({ initialTask }: { initialTask: StudyTask }) {
               </form>
             )}
           </section>
-          {policy.timer && focused && (
+          {policy.timer && compact && (
             <div className="mt-5">
               <TaskTimerPanel task={task} clock={clock} />
             </div>
@@ -347,7 +350,7 @@ export function TaskWorkspace({ initialTask }: { initialTask: StudyTask }) {
             </p>
           )}
         </div>
-        {!focused && policy.timer && (
+        {!compact && policy.timer && (
           <aside
             className="space-y-5 lg:sticky lg:top-24"
             aria-label="Task aids"
