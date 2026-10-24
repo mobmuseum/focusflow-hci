@@ -11,13 +11,59 @@ export function ConditionControl({ enabled }: { enabled: boolean }) {
   const [busy, setBusy] = useState(false);
   if (!enabled) return null;
   async function save() {
-    setBusy(true); setError("");
+    setBusy(true);
+    setError("");
     try {
-      await flushTelemetry();
-      const response = await fetch("/api/participant", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ condition }) });
+      if (!(await flushTelemetry())) throw new Error();
+      const response = await fetch("/api/participant", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ condition }),
+      });
       if (!response.ok) throw new Error();
-      track("condition_changed", { condition }); await flushTelemetry(); window.location.reload();
-    } catch { setError("The condition could not be changed. Please try again."); setBusy(false); }
+      track("condition_changed", { condition });
+      await flushTelemetry();
+      window.location.reload();
+    } catch {
+      setError("The condition could not be changed. Please try again.");
+      setBusy(false);
+    }
   }
-  return <section className="panel mt-8 max-w-xl p-6" aria-labelledby="condition-title"><h2 id="condition-title" className="text-lg font-bold">Local study testing</h2><p className="my-3 text-sm text-muted-foreground">Baseline uses the plain reader with all reading aids disabled. This control is only available when local condition switching is enabled.</p><label htmlFor="condition" className="text-sm font-semibold">Participant condition</label><select id="condition" className="field my-3" value={condition} onChange={event => setCondition(conditionSchema.parse(event.target.value))}><option value="focusflow">FocusFlow</option><option value="baseline">Baseline</option></select><Button disabled={busy || condition === identity.participant.condition} onClick={() => void save()}>Apply condition</Button><p className="mt-2 text-sm text-destructive" role="alert">{error}</p></section>;
+  return (
+    <section
+      className="panel mt-8 max-w-xl p-6"
+      aria-labelledby="condition-title"
+    >
+      <h2 id="condition-title" className="text-lg font-bold">
+        Local study testing
+      </h2>
+      <p className="my-3 text-sm text-muted-foreground">
+        Baseline uses the plain reader with all reading aids disabled. This
+        control is only available when local condition switching is enabled.
+      </p>
+      <label htmlFor="condition" className="text-sm font-semibold">
+        Participant condition
+      </label>
+      <select
+        id="condition"
+        className="field my-3"
+        value={condition}
+        onChange={(event) =>
+          setCondition(conditionSchema.parse(event.target.value))
+        }
+      >
+        <option value="focusflow">FocusFlow</option>
+        <option value="baseline">Baseline</option>
+      </select>
+      <Button
+        disabled={busy || condition === identity.participant.condition}
+        onClick={() => void save()}
+      >
+        Apply condition
+      </Button>
+      <p className="mt-2 text-sm text-destructive" role="alert">
+        {error}
+      </p>
+    </section>
+  );
 }

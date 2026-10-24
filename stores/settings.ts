@@ -5,5 +5,8 @@ export interface SettingsState {
   replace: (settings: ReaderSettings) => void;
 }
 export function createSettingsStore(initial: ReaderSettings) {
-  return createStore<SettingsState>()((set) => ({ settings: initial, replace: (settings) => set({ settings }) }));
+  return createStore<SettingsState>()((set) => ({
+    settings: initial,
+    replace: (settings) => set({ settings }),
+  }));
 }

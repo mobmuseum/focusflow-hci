@@ -1,11 +1,18 @@
-export interface BionicSegment { text: string; bold: boolean; }
-const latinWord = /\p{Script=Latin}[\p{Script=Latin}\p{M}]*(?:['’]\p{Script=Latin}[\p{Script=Latin}\p{M}]*)*/gu;
+export interface BionicSegment {
+  text: string;
+  bold: boolean;
+}
+const latinWord =
+  /\p{Script=Latin}[\p{Script=Latin}\p{M}]*(?:['’]\p{Script=Latin}[\p{Script=Latin}\p{M}]*)*/gu;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Produces text segments, never HTML. Unicode, whitespace and punctuation are preserved. */
 export function bionic(text: string, intensity = 0.45): BionicSegment[] {
   if (!text) return [];
-  const amount = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 0.45));
+  const amount = Math.max(
+    0,
+    Math.min(1, Number.isFinite(intensity) ? intensity : 0.45),
+  );
   if (amount === 0) return [{ text, bold: false }];
   const segments: BionicSegment[] = [];
   let cursor = 0;

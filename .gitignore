@@ -34,3 +34,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# FocusFlow local data, generated assets and browser results
+/.data/
+/test-results/
+/playwright-report/
+/public/pdf.worker.min.mjs
+/coverage/
