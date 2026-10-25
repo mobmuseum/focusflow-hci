@@ -26,13 +26,24 @@ const content = {
     ],
     answer: 0,
     explanation: "The excerpt describes brief storage.",
-    sourceQuote: "Memory holds information briefly.",
+    sourceQuote: source,
   })),
+};
+const draft = {
+  questions: content.questions.map(
+    ({ prompt, options, answer, explanation }) => ({
+      prompt,
+      options,
+      answer,
+      explanation,
+      sourceId: "source-1",
+    }),
+  ),
 };
 let student: Identity;
 let researcher: Identity;
 let quizId: string;
-function response(value: unknown = content, finishReason = "STOP") {
+function response(value: unknown = draft, finishReason = "STOP") {
   return Response.json({
     candidates: [
       { content: { parts: [{ text: JSON.stringify(value) }] }, finishReason },
@@ -111,7 +122,7 @@ it("denies participant generation, invalid output and raw provider errors", asyn
   provider.mockResolvedValueOnce(response({ questions: [] }));
   expect((await generate()).status).toBe(503);
   expect(quizRepository.review(quizId).status).toBe("requested");
-  provider.mockResolvedValueOnce(response(content, "MAX_TOKENS"));
+  provider.mockResolvedValueOnce(response(draft, "MAX_TOKENS"));
   expect((await generate(1)).status).toBe(503);
   provider.mockResolvedValueOnce(
     Response.json(
@@ -136,6 +147,20 @@ it("does not resurrect quiz data if the participant withdraws during generation"
   });
   expect((await generate()).status).toBe(404);
   expect(() => quizRepository.review(quizId)).toThrow("not found");
+});
+it("rejects unknown evidence IDs and allows another generation with the latest version", async () => {
+  provider.mockResolvedValueOnce(
+    response({
+      questions: draft.questions.map((question) => ({
+        ...question,
+        sourceId: "invented-source",
+      })),
+    }),
+  );
+  expect((await generate()).status).toBe(503);
+  expect(quizRepository.review(quizId).status).toBe("requested");
+  expect((await generate(1)).status).toBe(200);
+  expect(quizRepository.review(quizId).status).toBe("draft");
 });
 it("does not overwrite a researcher-rejected pending generation", async () => {
   provider.mockImplementationOnce(async () => {

@@ -1,11 +1,14 @@
 import { createServer } from "node:http";
 import { mkdir, writeFile } from "node:fs/promises";
 import next from "next";
-import config from "../next.config.ts";
 
 // Keep browser-test compilation separate from a developer's running .next.
 const build = `.data/playwright-${process.pid}`;
 const tsconfig = `${build}.tsconfig.json`;
+// Next's custom dev server loads next.config.ts itself; its `conf` option
+// does not reach the dev router. Set these before prepare to keep builds isolated.
+process.env.FOCUSFLOW_TEST_BUILD_DIR = build;
+process.env.FOCUSFLOW_TEST_TSCONFIG = tsconfig;
 await mkdir(".data", { recursive: true });
 await writeFile(
   tsconfig,
@@ -28,7 +31,6 @@ const app = next({
   dir: process.cwd(),
   hostname: "127.0.0.1",
   port: 3100,
-  conf: { ...config, distDir: build, typescript: { tsconfigPath: tsconfig } },
 });
 await app.prepare();
 createServer(app.getRequestHandler()).listen(3100, "127.0.0.1");

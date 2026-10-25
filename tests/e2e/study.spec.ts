@@ -413,6 +413,122 @@ for (const condition of ["baseline", "focusflow"] as const)
     }
   });
 
+test("study: quiz generation shows failures, refreshes its version and can be retried", async ({
+  page,
+}) => {
+  await researcher(page);
+  const quizId = randomUUID();
+  const participantId = randomUUID();
+  const content = {
+    questions: Array.from({ length: 5 }, (_, index) => ({
+      prompt: `Which statement is supported by the reading, item ${index + 1}?`,
+      options: [
+        "Brief information storage",
+        "An invented theory",
+        "Permanent storage only",
+        "No claim is made",
+      ],
+      answer: 0,
+      explanation: "The reading describes brief storage.",
+      sourceQuote: "Working memory holds information briefly.",
+    })),
+  };
+  let quiz = {
+    id: quizId,
+    participantId,
+    source: text,
+    status: "requested",
+    version: 0,
+    content: null as typeof content | null,
+  };
+  const dashboard = await (
+    await page.request.get("/api/study/researcher")
+  ).json();
+  await page.route("**/api/study/researcher", async (route) => {
+    await route.fulfill({
+      json: {
+        ...dashboard,
+        quizzes: [
+          {
+            id: quizId,
+            participantId,
+            status: quiz.status,
+            version: quiz.version,
+            characters: text.length,
+          },
+        ],
+      },
+    });
+  });
+  const path = `/api/study/researcher/quizzes/${quizId}`;
+  await page.route(`**${path}`, (route) => route.fulfill({ json: { quiz } }));
+  const versions: number[] = [];
+  let releaseGeneration!: () => void;
+  const pendingGeneration = new Promise<void>((resolve) => {
+    releaseGeneration = resolve;
+  });
+  await page.route(`**${path}/generate`, async (route) => {
+    versions.push(route.request().postDataJSON().version);
+    if (versions.length === 1) {
+      await pendingGeneration;
+      // A failed provider call still increments the server's claim version.
+      quiz = { ...quiz, version: 1 };
+      await route.fulfill({
+        status: 503,
+        json: { error: "AI could not return a complete quiz. Try again." },
+      });
+    } else {
+      quiz = { ...quiz, status: "draft", version: 3, content };
+      await route.fulfill({ json: { quiz } });
+    }
+  });
+  await page
+    .getByRole("button", { name: "Refresh study data", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: `Review quiz ${quizId}`, exact: true })
+    .click();
+  const review = page.getByRole("region", {
+    name: "Review comprehension quiz",
+    exact: true,
+  });
+  const generate = review.getByRole("button", {
+    name: "Generate AI quiz draft",
+    exact: true,
+  });
+  const refreshed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(path) && response.request().method() === "GET",
+  );
+  await generate.click();
+  const pending = page.getByRole("button", {
+    name: "Generating quiz draft…",
+    exact: true,
+  });
+  await expect(pending).toBeDisabled();
+  await expect(pending).toHaveAttribute("aria-busy", "true");
+  releaseGeneration();
+  await refreshed;
+  await expect(
+    page.getByRole("region", { name: "Shared reading excerpt", exact: true }),
+  ).toBeVisible();
+  await expect(review.getByRole("alert")).toHaveText(
+    "AI could not return a complete quiz. Try again.",
+  );
+  // A retry must use the refreshed version, not the stale version from before failure.
+  await generate.click();
+  await expect(
+    page.getByRole("textbox", { name: "Question 1 wording", exact: true }),
+  ).toHaveValue(content.questions[0]!.prompt);
+  await expect(review.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText(/AI draft ready/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Approve reviewed quiz", exact: true }),
+  ).toBeDisabled();
+  expect(versions).toEqual([0, 1]);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("study: consent and post-session controls fit mobile and pass all themes", async ({
   page,
 }) => {

@@ -1,6 +1,6 @@
 import { generateObject } from "ai";
 import { z } from "zod";
-import { studyQuizSchema, validateQuiz } from "@/lib/study-quiz";
+import { prepareQuizDraft } from "@/lib/quiz-draft";
 import { QUIZ_PROMPT_VERSION, quizSystemPrompt } from "@/lib/prompts/quiz";
 import { requireResearcher } from "@/lib/server/study-access";
 import { quizRepository } from "@/lib/server/study-quiz-repository";
@@ -52,6 +52,7 @@ export async function POST(
         "Please wait a minute before generating another quiz.",
       );
     const config = geminiConfiguration("quiz");
+    const draft = prepareQuizDraft(quiz.source);
     database()
       .prepare(
         "UPDATE study_quizzes SET status='generating',version=version+1 WHERE id=? AND version=?",
@@ -62,11 +63,11 @@ export async function POST(
       const result = await generateObject({
         model: config.model,
         providerOptions: config.providerOptions,
-        schema: studyQuizSchema,
+        schema: draft.schema,
         system: quizSystemPrompt,
         prompt: JSON.stringify({
           version: QUIZ_PROMPT_VERSION,
-          excerpt: quiz.source,
+          passages: draft.passages,
         }),
         maxOutputTokens: 4500,
         maxRetries: 0,
@@ -77,7 +78,7 @@ export async function POST(
       });
       if (result.finishReason !== "stop" || request.signal.aborted)
         throw new Error("Incomplete quiz");
-      const content = validateQuiz(result.object, quiz.source);
+      const content = draft.resolve(result.object);
       const current = quizRepository.review(id); // Consent/expiry are rechecked after the external call.
       if (current.version !== claim.version || current.status !== "generating")
         throw new HttpError(409, "The request changed while generating.");

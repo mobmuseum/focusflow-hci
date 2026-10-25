@@ -32,6 +32,7 @@ export function QuizReview({
   const [content, setContent] = useState<StudyQuiz>(blankQuiz);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
@@ -39,7 +40,6 @@ export function QuizReview({
     let mounted = true;
     setQuiz(null);
     setContent(blankQuiz());
-    setError("");
     setNotice("");
     setConfirmed(false);
     void studyRequest<{ quiz: Review }>(
@@ -64,7 +64,10 @@ export function QuizReview({
   async function generate() {
     if (!quiz) return;
     setBusy(true);
+    setGenerating(true);
     setError("");
+    setNotice("Generating a quiz draft…");
+    setConfirmed(false);
     try {
       const result = await studyRequest<{ quiz: Review }>(
         `/api/study/researcher/quizzes/${quizId}/generate`,
@@ -88,6 +91,7 @@ export function QuizReview({
       setReload((value) => value + 1);
     } finally {
       setBusy(false);
+      setGenerating(false);
     }
   }
   async function save(action: "save" | "approve" | "reject") {
@@ -140,6 +144,18 @@ export function QuizReview({
     setNotice("");
   }
   const frozen = quiz?.status === "approved" || quiz?.status === "generating";
+  const feedback = (
+    <>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <p role="status" className="mt-3 text-sm text-secondary">
+        {notice}
+      </p>
+    </>
+  );
   return (
     <section className="panel p-6 sm:p-8" aria-labelledby="review-heading">
       <h2 id="review-heading" className="text-xl font-bold">
@@ -174,10 +190,12 @@ export function QuizReview({
             variant="outline"
             className="mt-4"
             disabled={busy || frozen}
+            aria-busy={generating}
             onClick={() => void generate()}
           >
-            Generate AI quiz draft
+            {generating ? "Generating quiz draft…" : "Generate AI quiz draft"}
           </Button>
+          {feedback}
           <fieldset disabled={busy || frozen} className="mt-6 space-y-6">
             {content.questions.map((question, index) => (
               <fieldset key={index} className="rounded-md border p-4">
@@ -281,9 +299,14 @@ export function QuizReview({
           </fieldset>
         </>
       ) : (
-        <p className="mt-3" role="status">
-          Loading quiz review…
-        </p>
+        <>
+          {!error && (
+            <p className="mt-3" role="status">
+              Loading quiz review…
+            </p>
+          )}
+          {feedback}
+        </>
       )}
       {quiz?.status === "generating" && (
         <div className="mt-4 rounded-md border p-4 text-sm">
@@ -301,19 +324,14 @@ export function QuizReview({
           </Button>
         </div>
       )}
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <p role="status" className="mt-3 text-sm text-secondary">
-        {notice}
-      </p>
       <Button
         variant="ghost"
         className="mt-3"
         disabled={busy}
-        onClick={() => setReload(reload + 1)}
+        onClick={() => {
+          setError("");
+          setReload((value) => value + 1);
+        }}
       >
         Reload quiz review
       </Button>
