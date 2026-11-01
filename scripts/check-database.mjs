@@ -1,5 +1,6 @@
 import nextEnv from "@next/env";
 import { openDatabase } from "../lib/server/database-driver.ts";
+import { databaseDiagnostic } from "../lib/server/database-diagnostic.ts";
 
 nextEnv.loadEnvConfig(process.cwd());
 let db;
@@ -14,9 +15,10 @@ try {
   console.log(
     `Database ready (${process.env.DATABASE_URL ? "Postgres" : "SQLite"}).`,
   );
-} catch {
+} catch (error) {
+  const diagnostic = databaseDiagnostic(error);
   console.error(
-    "Database check failed. Check DATABASE_URL, TLS, network access and the FocusFlow migration. Connection details are not logged.",
+    `Database check failed [${diagnostic.code}]. ${diagnostic.message} Connection details are not logged.`,
   );
   process.exitCode = 1;
 } finally {

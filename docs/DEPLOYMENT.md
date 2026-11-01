@@ -15,7 +15,7 @@ Example shape, with placeholders only:
 DATABASE_URL=postgresql://postgres.PROJECT_REF:URL_ENCODED_PASSWORD@POOLER_HOST:6543/postgres
 ```
 
-The server uses `postgres`, one connection per warm instance, `prepare: false`, a short idle timeout and certificate verification. These settings follow [Supabase's connection guidance](https://supabase.com/docs/guides/database/connecting-to-postgres). If your project requires a custom root certificate, download the certificate from Supabase's database settings and set `DATABASE_SSL_CA` to its PEM text (literal `\n` line separators are supported). Keep TLS verification enabled.
+The server uses `postgres`, one connection per warm instance, `prepare: false`, a short idle timeout and certificate verification. These settings follow [Supabase's connection guidance](https://supabase.com/docs/guides/database/connecting-to-postgres). Supabase database/pooler hosts automatically use the bundled public **Supabase Root 2021 CA**, valid from April 2021 until April 2031. The certificate is included in the server source so local Node scripts and Vercel functions use the same trust anchor; its download source is documented in `lib/server/supabase-ca.ts`. Other hosts retain system trust. If Supabase rotates the certificate or your project requires a different CA, download the certificate from Supabase's database settings and set `DATABASE_SSL_CA` to its PEM text (literal `\n` line separators are supported). Keep TLS verification enabled.
 
 All data access goes through authenticated Next.js server code. Because FocusFlow uses its own account/session system, its user IDs are not Supabase Auth IDs; `auth.uid()` policies would not establish app ownership. The server's database owner bypasses RLS, so application ownership checks remain required. Browser roles have no table access. See [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security).
 
@@ -28,7 +28,7 @@ npm run db:check
 npm run dev
 ```
 
-`db:check` checks connectivity and required columns without printing credentials or reading account/document content. Register a test account, import a reading, save a task and reload. You should see the corresponding records in Supabase.
+`db:check` checks connectivity and required columns without printing credentials or reading account/document content. Failures include an allowlisted error code and a fixed explanation: certificate trust, password authentication, missing tables/columns, permissions or network errors. Raw provider errors, SQL and parameters remain excluded. `SELF_SIGNED_CERT_IN_CHAIN` means certificate trust failed; the bundled Supabase CA resolves this for the standard pooler. Check a configured `DATABASE_SSL_CA` override if that error persists. Register a test account, import a reading, save a task and reload. You should see the corresponding records in Supabase.
 
 The hosted database starts empty. Existing SQLite records are **not copied automatically**; the local database remains intact. If you need existing accounts, documents or consented study records moved, complete a deliberate data migration before using the hosted deployment. Device-profile cookies belong to their original browser origin, so a localhost device profile will not automatically sign in on the hosted domain.
 

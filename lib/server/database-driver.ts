@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import postgres from "postgres";
 import { migrateDatabase } from "./migrations.ts";
+import { databaseSsl } from "./database-ssl.ts";
 
 export type Row = Record<string, string | number | boolean | null>;
 export type Parameter = string | number | null;
@@ -86,12 +87,7 @@ export function postgresDatabase(url: string): Database {
     prepare: false,
     idle_timeout: 20,
     connect_timeout: 10,
-    ssl: process.env.DATABASE_SSL_CA
-      ? {
-          rejectUnauthorized: true,
-          ca: process.env.DATABASE_SSL_CA.replace(/\\n/g, "\n"),
-        }
-      : "verify-full",
+    ssl: databaseSsl(url, process.env.DATABASE_SSL_CA),
     // Millisecond timestamps exceed int4; safe for all app dates and counters.
     types: { bigint: postgres.BigInt },
     onnotice: () => {},
