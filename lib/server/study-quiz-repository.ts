@@ -14,52 +14,60 @@ import { studyRepository, studyAudit } from "@/lib/server/study-repository";
 import { HttpError } from "@/lib/server/http";
 
 export const quizRepository = {
-  list(participantId: string) {
-    return database()
+  async list(participantId: string) {
+    return (await database()
       .prepare(
-        "SELECT id,document_id documentId,status,version,created_at createdAt FROM study_quizzes WHERE participant_id=? AND expires_at>? ORDER BY created_at DESC",
+        'SELECT id,document_id "documentId",status,version,created_at "createdAt" FROM study_quizzes WHERE participant_id=? AND expires_at>? ORDER BY created_at DESC',
       )
-      .all(participantId, Date.now()) as unknown as QuizRequestSummary[];
+      .all(participantId, Date.now())) as unknown as QuizRequestSummary[];
   },
-  request(identity: Identity, docId: string) {
-    const enrollment = studyRepository.eligible(identity.participant.id);
-    if (enrollment.consentVersion !== studyRepository.config().version)
-      throw new HttpError(
-        409,
-        "Review the updated study information before submitting a new excerpt.",
-      );
-    const document = repository.document(identity.userId, docId);
-    if (!document) throw new HttpError(404, "Document not found.");
-    const existing = this.list(identity.participant.id).find(
-      (quiz) =>
-        quiz.documentId === docId &&
-        ["requested", "generating", "draft"].includes(quiz.status),
-    );
-    if (existing) return existing;
-    const excerpt = studyExcerpt(document);
-    if (excerpt.trim().length < 100)
-      throw new HttpError(
-        400,
-        "Choose a reading with at least 100 characters for a meaningful quiz.",
-      );
-    const id = randomUUID();
-    database()
-      .prepare(
-        "INSERT INTO study_quizzes(id,participant_id,document_id,source_hash,source_excerpt,created_at,expires_at) VALUES (?,?,?,?,?,?,?)",
-      )
-      .run(
-        id,
+  async request(identity: Identity, docId: string) {
+    return database().transaction(async () => {
+      const enrollment = await studyRepository.eligible(
         identity.participant.id,
-        docId,
-        createHash("sha256").update(excerpt).digest("hex"),
-        excerpt,
-        new Date().toISOString(),
-        enrollment.expiresAt,
       );
-    return this.list(identity.participant.id).find((item) => item.id === id)!;
+      if (
+        enrollment.consentVersion !== (await studyRepository.config()).version
+      )
+        throw new HttpError(
+          409,
+          "Review the updated study information before submitting a new excerpt.",
+        );
+      const document = await repository.document(identity.userId, docId);
+      if (!document) throw new HttpError(404, "Document not found.");
+      const existing = (await this.list(identity.participant.id)).find(
+        (quiz) =>
+          quiz.documentId === docId &&
+          ["requested", "generating", "draft"].includes(quiz.status),
+      );
+      if (existing) return existing;
+      const excerpt = studyExcerpt(document);
+      if (excerpt.trim().length < 100)
+        throw new HttpError(
+          400,
+          "Choose a reading with at least 100 characters for a meaningful quiz.",
+        );
+      const id = randomUUID();
+      await database()
+        .prepare(
+          "INSERT INTO study_quizzes(id,participant_id,document_id,source_hash,source_excerpt,created_at,expires_at) VALUES (?,?,?,?,?,?,?)",
+        )
+        .run(
+          id,
+          identity.participant.id,
+          docId,
+          createHash("sha256").update(excerpt).digest("hex"),
+          excerpt,
+          new Date().toISOString(),
+          enrollment.expiresAt,
+        );
+      return (await this.list(identity.participant.id)).find(
+        (item) => item.id === id,
+      )!;
+    });
   },
-  review(id: string) {
-    const row = database()
+  async review(id: string) {
+    const row = await database()
       .prepare(
         "SELECT q.* FROM study_quizzes q JOIN study_enrollments e ON e.participant_id=q.participant_id WHERE q.id=? AND e.withdrawn_at IS NULL AND e.expires_at>? AND q.expires_at>?",
       )
@@ -80,7 +88,7 @@ export const quizRepository = {
         : null,
     };
   },
-  edit(
+  async edit(
     researcherId: string,
     id: string,
     version: number,
@@ -88,9 +96,8 @@ export const quizRepository = {
     raw?: unknown,
   ) {
     const db = database();
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      const quiz = this.review(id);
+    return await db.transaction(async () => {
+      const quiz = await this.review(id);
       if (
         quiz.version !== version ||
         quiz.status === "approved" ||
@@ -111,30 +118,34 @@ export const quizRepository = {
           );
         }
       }
-      db.prepare(
-        "UPDATE study_quizzes SET content=?,status=?,version=version+1,reviewer_id=?,reviewed_at=? WHERE id=?",
-      ).run(
-        content ? JSON.stringify(content) : null,
-        action === "approve"
-          ? "approved"
-          : action === "reject"
-            ? "rejected"
-            : "draft",
-        researcherId,
-        action === "approve" ? new Date().toISOString() : null,
-        id,
-      );
-      studyAudit(researcherId, `quiz_${action}`, id);
-      db.exec("COMMIT");
-      return this.review(id);
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
+      await db
+        .prepare(
+          "UPDATE study_quizzes SET content=?,status=?,version=version+1,reviewer_id=?,reviewed_at=? WHERE id=?",
+        )
+        .run(
+          content ? JSON.stringify(content) : null,
+          action === "approve"
+            ? "approved"
+            : action === "reject"
+              ? "rejected"
+              : "draft",
+          researcherId,
+          action === "approve" ? new Date().toISOString() : null,
+          id,
+        );
+      await studyAudit(researcherId, `quiz_${action}`, id);
+      return await this.review(id);
+    });
   },
-  publicQuiz(identity: Identity, sessionId: string): PublicQuiz | null {
-    studyRepository.eligible(identity.participant.id);
-    const session = studyRepository.session(identity.participant.id, sessionId);
+  async publicQuiz(
+    identity: Identity,
+    sessionId: string,
+  ): Promise<PublicQuiz | null> {
+    await studyRepository.eligible(identity.participant.id);
+    const session = await studyRepository.session(
+      identity.participant.id,
+      sessionId,
+    );
     if (!session || !["assessment", "completed"].includes(session.status))
       throw new HttpError(
         403,
@@ -142,7 +153,7 @@ export const quizRepository = {
       );
     if (!session.quizId || session.quizScore !== null || session.quizSkipped)
       return null;
-    const row = this.review(session.quizId);
+    const row = await this.review(session.quizId);
     if (
       row.participantId !== identity.participant.id ||
       row.status !== "approved" ||
@@ -157,17 +168,16 @@ export const quizRepository = {
       })),
     };
   },
-  answer(
+  async answer(
     identity: Identity,
     sessionId: string,
     answers: unknown,
     skip: boolean,
   ) {
     const db = database();
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      studyRepository.eligible(identity.participant.id);
-      const session = studyRepository.session(
+    return await db.transaction(async () => {
+      await studyRepository.eligible(identity.participant.id);
+      const session = await studyRepository.session(
         identity.participant.id,
         sessionId,
       );
@@ -182,7 +192,7 @@ export const quizRepository = {
           409,
           "The quiz is not available for another submission.",
         );
-      const quiz = this.review(session.quizId);
+      const quiz = await this.review(session.quizId);
       if (
         quiz.participantId !== identity.participant.id ||
         !quiz.content ||
@@ -190,20 +200,18 @@ export const quizRepository = {
       )
         throw new HttpError(409, "The quiz is unavailable.");
       const score = skip ? null : gradeQuiz(quiz.content, answers);
-      db.prepare(
-        "UPDATE study_sessions SET quiz_answers=?,quiz_score=?,quiz_skipped=? WHERE session_id=?",
-      ).run(
-        skip ? null : JSON.stringify(answers),
-        score,
-        Number(skip),
-        sessionId,
-      );
-      studyRepository.completeIfReady(identity.participant.id, sessionId);
-      db.exec("COMMIT");
+      await db
+        .prepare(
+          "UPDATE study_sessions SET quiz_answers=?,quiz_score=?,quiz_skipped=? WHERE session_id=?",
+        )
+        .run(
+          skip ? null : JSON.stringify(answers),
+          score,
+          Number(skip),
+          sessionId,
+        );
+      await studyRepository.completeIfReady(identity.participant.id, sessionId);
       return score;
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   },
 };

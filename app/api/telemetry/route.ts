@@ -13,10 +13,12 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const identity = await requireIdentity();
-    if (!takeRateLimit("telemetry", identity.userId, 120, 60000).allowed)
+    if (
+      !(await takeRateLimit("telemetry", identity.userId, 120, 60000)).allowed
+    )
       throw new HttpError(429, "Please try again later.");
     const input = telemetryBatchSchema.parse(await readJson(request));
-    repository.ingest(
+    await repository.ingest(
       identity.participant.id,
       identity.participant.condition,
       input.events,

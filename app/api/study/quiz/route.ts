@@ -13,7 +13,7 @@ export async function GET(request: Request) {
       .uuid()
       .parse(new URL(request.url).searchParams.get("sessionId"));
     return Response.json(
-      { quiz: quizRepository.publicQuiz(identity, id) },
+      { quiz: await quizRepository.publicQuiz(identity, id) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -38,13 +38,16 @@ export async function POST(request: Request) {
           .strict(),
       ])
       .parse(await readJson(request, 2048));
-    const score = quizRepository.answer(
+    const score = await quizRepository.answer(
       identity,
       input.sessionId,
       input.action === "submit" ? input.answers : null,
       input.action === "skip",
     );
-    return Response.json({ score, status: studyRepository.status(identity) });
+    return Response.json({
+      score,
+      status: await studyRepository.status(identity),
+    });
   } catch (error) {
     return apiError(error);
   }

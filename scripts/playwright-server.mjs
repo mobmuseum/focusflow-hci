@@ -2,6 +2,10 @@ import { createServer } from "node:http";
 import { mkdir, writeFile } from "node:fs/promises";
 import next from "next";
 
+// Browser tests must never use the developer's hosted database from .env.local.
+process.env.DATABASE_URL = "";
+process.env.VERCEL = "";
+
 // Keep browser-test compilation separate from a developer's running .next.
 const build = `.data/playwright-${process.pid}`;
 const tsconfig = `${build}.tsconfig.json`;

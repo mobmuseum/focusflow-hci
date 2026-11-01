@@ -12,40 +12,47 @@ import { purgeExpiredStudyData } from "@/lib/study-retention";
 import { courseStudyDraft } from "@/lib/study-consent";
 import type { Identity } from "@/lib/models";
 let identity: Identity;
-function enroll() {
-  studyRepository.saveConfig(
+async function enroll() {
+  await studyRepository.saveConfig(
     identity.userId,
     { ...courseStudyDraft, enrollmentOpen: true },
-    studyRepository.config().version,
+    (await studyRepository.config()).version,
   );
-  studyRepository.consent(identity, studyRepository.config().version);
-  studyRepository.assign(identity.userId, identity.participant.id, "focusflow");
+  await studyRepository.consent(
+    identity,
+    (await studyRepository.config()).version,
+  );
+  await studyRepository.assign(
+    identity.userId,
+    identity.participant.id,
+    "focusflow",
+  );
 }
-beforeEach(() => {
-  identity = repository.identity(
-    createUser("PRIVATE NAME", `${randomUUID()}@private.example`, null),
-  )!;
+beforeEach(async () => {
+  identity = (await repository.identity(
+    await createUser("PRIVATE NAME", `${randomUUID()}@private.example`, null),
+  ))!;
 });
-it("records no telemetry without explicit consent/session and rejects forged ownership", () => {
+it("records no telemetry without explicit consent/session and rejects forged ownership", async () => {
   const event = {
     id: randomUUID(),
     type: "page_viewed" as const,
     timestamp: new Date().toISOString(),
     payload: { page: "reader" as const },
   };
-  repository.ingest(identity.participant.id, "focusflow", [event]);
+  await repository.ingest(identity.participant.id, "focusflow", [event]);
   expect(
-    database()
+    (await database()
       .prepare("SELECT COUNT(*) count FROM events WHERE participant_id=?")
-      .get(identity.participant.id)!.count,
+      .get(identity.participant.id))!.count,
   ).toBe(0);
-  enroll();
-  const task = taskRepository.create(identity.userId, {
+  await enroll();
+  const task = await taskRepository.create(identity.userId, {
     title: "PRIVATE TASK TITLE",
     source: "manual",
     steps: [{ text: "PRIVATE STEP TEXT", estMinutes: 5 }],
   });
-  const session = studyRepository.start(identity, {
+  const session = await studyRepository.start(identity, {
     docId: null,
     taskId: task.id,
   });
@@ -55,20 +62,22 @@ it("records no telemetry without explicit consent/session and rejects forged own
     studySessionId: session.id,
     timestamp: new Date().toISOString(),
   };
-  repository.ingest(identity.participant.id, "focusflow", [scoped]);
-  const other = repository.identity(createUser("Other", null, null))!;
-  repository.ingest(other.participant.id, "focusflow", [
+  await repository.ingest(identity.participant.id, "focusflow", [scoped]);
+  const other = (await repository.identity(
+    await createUser("Other", null, null),
+  ))!;
+  await repository.ingest(other.participant.id, "focusflow", [
     { ...scoped, id: randomUUID() },
   ]);
-  repository.ingest(identity.participant.id, "baseline", [
+  await repository.ingest(identity.participant.id, "baseline", [
     { ...scoped, id: randomUUID() },
   ]);
   expect(
-    database()
+    (await database()
       .prepare("SELECT COUNT(*) count FROM events WHERE session_id=?")
-      .get(session.id)!.count,
+      .get(session.id))!.count,
   ).toBe(1);
-  const exported = sessionExport() + eventExport();
+  const exported = (await sessionExport()) + (await eventExport());
   for (const value of [
     "PRIVATE NAME",
     "PRIVATE TASK TITLE",
@@ -77,29 +86,29 @@ it("records no telemetry without explicit consent/session and rejects forged own
   ])
     expect(exported).not.toContain(value);
   expect(exported).toContain(identity.participant.id);
-  studyRepository.finish(identity, session.id);
+  await studyRepository.finish(identity, session.id);
 });
-it("withdrawal deletes study records/excerpts, rejects delayed beacons, and preserves personal data", () => {
-  enroll();
+it("withdrawal deletes study records/excerpts, rejects delayed beacons, and preserves personal data", async () => {
+  await enroll();
   const document = createDocument({
     title: "Private reading",
     text: "A personal reading about memory and learning. ".repeat(10),
     format: "paste",
     pageCount: 1,
   });
-  repository.saveDocument(identity.userId, document);
-  quizRepository.request(identity, document.id);
-  const task = taskRepository.create(identity.userId, {
+  await repository.saveDocument(identity.userId, document);
+  await quizRepository.request(identity, document.id);
+  const task = await taskRepository.create(identity.userId, {
     title: "Personal task",
     source: "manual",
     steps: [{ text: "Read", estMinutes: 5 }],
   });
-  const session = studyRepository.start(identity, {
+  const session = await studyRepository.start(identity, {
     docId: null,
     taskId: task.id,
   });
-  studyRepository.withdraw(identity);
-  repository.ingest(identity.participant.id, "focusflow", [
+  await studyRepository.withdraw(identity);
+  await repository.ingest(identity.participant.id, "focusflow", [
     {
       id: randomUUID(),
       type: "page_viewed",
@@ -109,64 +118,76 @@ it("withdrawal deletes study records/excerpts, rejects delayed beacons, and pres
     },
   ]);
   expect(
-    studyRepository.session(identity.participant.id, session.id),
+    await studyRepository.session(identity.participant.id, session.id),
   ).toBeNull();
-  expect(quizRepository.list(identity.participant.id)).toEqual([]);
-  expect(repository.document(identity.userId, document.id)).not.toBeNull();
-  expect(taskRepository.get(identity.userId, task.id)).not.toBeNull();
+  expect(await quizRepository.list(identity.participant.id)).toEqual([]);
   expect(
-    studyRepository.enrollment(identity.participant.id)!.withdrawnAt,
+    await repository.document(identity.userId, document.id),
+  ).not.toBeNull();
+  expect(await taskRepository.get(identity.userId, task.id)).not.toBeNull();
+  expect(
+    (await studyRepository.enrollment(identity.participant.id))!.withdrawnAt,
   ).toBeTruthy();
 });
-it("retention cleanup deletes expired study data, not personal library records", () => {
-  enroll();
+it("retention cleanup deletes expired study data, not personal library records", async () => {
+  await enroll();
   const document = createDocument({
     title: "Keep",
     text: "Reading text. ".repeat(20),
     format: "paste",
     pageCount: 1,
   });
-  repository.saveDocument(identity.userId, document);
-  const quiz = quizRepository.request(identity, document.id);
-  const expires = studyRepository.enrollment(
-    identity.participant.id,
-  )!.expiresAt;
-  expect(purgeExpiredStudyData(database(), expires + 1)).toBeGreaterThanOrEqual(
-    1,
-  );
-  expect(() => quizRepository.review(quiz.id)).toThrow("not found");
-  expect(repository.document(identity.userId, document.id)).not.toBeNull();
+  await repository.saveDocument(identity.userId, document);
+  const quiz = await quizRepository.request(identity, document.id);
+  const expires = (await studyRepository.enrollment(identity.participant.id))!
+    .expiresAt;
   expect(
-    studyRepository.enrollment(identity.participant.id)!.consentVersion,
+    await purgeExpiredStudyData(database(), expires + 1),
+  ).toBeGreaterThanOrEqual(1);
+  await expect(
+    async () => await quizRepository.review(quiz.id),
+  ).rejects.toThrow("not found");
+  expect(
+    await repository.document(identity.userId, document.id),
+  ).not.toBeNull();
+  expect(
+    (await studyRepository.enrollment(identity.participant.id))!.consentVersion,
   ).toBe(0);
 });
-it("honors the consented retain policy until expiry and still removes retained records then", () => {
-  studyRepository.saveConfig(
+it("honors the consented retain policy until expiry and still removes retained records then", async () => {
+  await studyRepository.saveConfig(
     identity.userId,
     { ...courseStudyDraft, enrollmentOpen: true, withdrawalAction: "retain" },
-    studyRepository.config().version,
+    (await studyRepository.config()).version,
   );
-  studyRepository.consent(identity, studyRepository.config().version);
-  studyRepository.assign(identity.userId, identity.participant.id, "focusflow");
-  const task = taskRepository.create(identity.userId, {
+  await studyRepository.consent(
+    identity,
+    (await studyRepository.config()).version,
+  );
+  await studyRepository.assign(
+    identity.userId,
+    identity.participant.id,
+    "focusflow",
+  );
+  const task = await taskRepository.create(identity.userId, {
     title: "Keep",
     source: "manual",
     steps: [{ text: "Read", estMinutes: 5 }],
   });
-  const session = studyRepository.start(identity, {
+  const session = await studyRepository.start(identity, {
     docId: null,
     taskId: task.id,
   });
-  const expires = studyRepository.enrollment(
-    identity.participant.id,
-  )!.expiresAt;
-  studyRepository.withdraw(identity);
+  const expires = (await studyRepository.enrollment(identity.participant.id))!
+    .expiresAt;
+  await studyRepository.withdraw(identity);
   expect(
-    studyRepository.session(identity.participant.id, session.id)!.status,
+    (await studyRepository.session(identity.participant.id, session.id))!
+      .status,
   ).toBe("abandoned");
-  expect(sessionExport()).not.toContain(session.id);
-  purgeExpiredStudyData(database(), expires + 1);
+  expect(await sessionExport()).not.toContain(session.id);
+  await purgeExpiredStudyData(database(), expires + 1);
   expect(
-    studyRepository.session(identity.participant.id, session.id),
+    await studyRepository.session(identity.participant.id, session.id),
   ).toBeNull();
 });

@@ -11,7 +11,7 @@ Phase 4 uses a **between-participant comparison**: each participant receives one
    node scripts/researcher.mjs grant your-course-email@example.edu
    ```
 
-   Use the account's actual registered email. `revoke` removes access. These commands use the same `FOCUSFLOW_DB_PATH`/`.env.local` as the app. No website endpoint can grant a role.
+   Use the account's actual registered email. `revoke` removes access. These commands use `DATABASE_URL` from `.env.local` when set, otherwise the local `FOCUSFLOW_DB_PATH`. Point them at the same database as the app. See [deployment setup](DEPLOYMENT.md) for hosted accounts. No website endpoint can grant a role.
 
 3. Refresh the app and open **Researcher** at `/study/researcher`.
 4. Review the generated course-study consent draft, replace the generic contact with your course team's contact, and confirm the retention and withdrawal policy. The initial proposal is 90 days with deletion on withdrawal. Keep the prose consistent with the configured policy.
@@ -45,16 +45,16 @@ Because participants use different content/tasks and assignment is manual, condi
 
 ## Retention and operational limits
 
-Study status/export access runs expiry cleanup. To clean even when nobody opens the app, schedule this command while the database is available:
+Study status/export access runs expiry cleanup. Vercel deployments also have a daily authenticated cleanup cron; set `CRON_SECRET` as described in [deployment setup](DEPLOYMENT.md). For other hosts, schedule this command while the database is available:
 
 ```powershell
 node scripts/cleanup-study.mjs
 ```
 
-Use Node 24 as recommended for the project. On older Node 22 releases that require an explicit TypeScript erasure flag, run `node --experimental-strip-types scripts/cleanup-study.mjs`.
+Use Node 24 as required by the project.
 
 Cleanup removes expired study records and shared quiz excerpts without deleting the personal library. The app cannot run cleanup while switched off and cannot recall CSVs already downloaded. Researchers are responsible for secure export storage and timely deletion.
 
-Browser telemetry is memory-backed and bounded; offline closure may lose unsent events. Explicit session IDs travel with queued events so late batches cannot be attached to another session. The server rejects unconsented, withdrawn, expired, foreign or incorrectly conditioned uploads. Workload forms, session snapshots and quiz responses are persisted directly in SQLite and do not depend on the telemetry queue succeeding.
+Browser telemetry is memory-backed and bounded; offline closure may lose unsent events. Explicit session IDs travel with queued events so late batches cannot be attached to another session. The server rejects unconsented, withdrawn, expired, foreign or incorrectly conditioned uploads. Workload forms, session snapshots and quiz responses are persisted directly in the configured database (Supabase Postgres for hosting, SQLite locally) and do not depend on the telemetry queue succeeding.
 
 Phase 5 engineering hardening adds native off-screen rendering, deferred bionic formatting, keyboard/focus fixes and production benchmarks. Follow [PHASE_4_5_REVIEW.md](PHASE_4_5_REVIEW.md) for combined verification, a real screen-reader/device review and the pending 3–5-student pilot. Resolve findings before freezing protocol and implementation versions.

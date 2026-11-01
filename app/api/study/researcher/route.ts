@@ -13,18 +13,20 @@ export async function GET() {
     await requireResearcher();
     return Response.json(
       {
-        config: studyRepository.config(),
-        participants: studyParticipants(),
-        quizzes: studyQuizQueue(),
-        sessions: studySessionRows().map((row) => ({
-          id: row.id,
-          participantId: row.participantId,
-          condition: row.condition,
-          status: row.status,
-          startedAt: row.startedAt,
-          endedAt: row.endedAt,
-          metrics: sessionMetrics(row),
-        })),
+        config: await studyRepository.config(),
+        participants: await studyParticipants(),
+        quizzes: await studyQuizQueue(),
+        sessions: await Promise.all(
+          (await studySessionRows()).map(async (row) => ({
+            id: row.id,
+            participantId: row.participantId,
+            condition: row.condition,
+            status: row.status,
+            startedAt: row.startedAt,
+            endedAt: row.endedAt,
+            metrics: await sessionMetrics(row),
+          })),
+        ),
       },
       { headers: { "Cache-Control": "no-store" } },
     );

@@ -51,16 +51,17 @@ export async function POST(request: Request) {
     const key = createHash("sha256")
       .update(input.action === "guest" ? "local-guest" : input.email)
       .digest("hex");
-    if (!takeRateLimit("auth", key, 20, 15 * 60000).allowed)
+    if (!(await takeRateLimit("auth", key, 20, 15 * 60000)).allowed)
       throw new HttpError(
         429,
         "Please wait a few minutes before trying again.",
       );
     let userId: string;
-    if (input.action === "guest") userId = createUser("Reader", null, null);
+    if (input.action === "guest")
+      userId = await createUser("Reader", null, null);
     else if (input.action === "register") {
       if (
-        database()
+        await database()
           .prepare("SELECT id FROM users WHERE email = ?")
           .get(input.email)
       )
@@ -68,13 +69,13 @@ export async function POST(request: Request) {
           400,
           "Could not create this account. Try signing in instead.",
         );
-      userId = createUser(
+      userId = await createUser(
         input.displayName,
         input.email,
         await hashPassword(input.password),
       );
     } else {
-      const row = database()
+      const row = await database()
         .prepare("SELECT id,password_hash FROM users WHERE email = ?")
         .get(input.email);
       // Perform the same expensive derivation for unknown accounts.
@@ -98,9 +99,9 @@ export async function DELETE(request: Request) {
     assertSameOrigin(request);
     const identity = await getIdentity();
     if (identity) {
-      const session = studyRepository.current(identity.participant.id);
+      const session = await studyRepository.current(identity.participant.id);
       if (session?.status === "active")
-        studyRepository.abandon(identity, session.id);
+        await studyRepository.abandon(identity, session.id);
     }
     await endSession();
     return Response.json({ ok: true });

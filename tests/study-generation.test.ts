@@ -72,31 +72,42 @@ function generate(version = 0) {
     { params: Promise.resolve({ quizId }) },
   );
 }
-beforeEach(() => {
+beforeEach(async () => {
   provider.mockReset().mockImplementation(async () => response());
   vi.stubGlobal("fetch", provider);
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key");
   vi.stubEnv("GOOGLE_GENERATIVE_AI_MODEL", "");
-  researcher = repository.identity(createUser("Researcher", null, null))!;
-  database()
+  researcher = (await repository.identity(
+    await createUser("Researcher", null, null),
+  ))!;
+  await database()
     .prepare("INSERT INTO study_roles(user_id,granted_at) VALUES (?,?)")
     .run(researcher.userId, new Date().toISOString());
-  student = repository.identity(createUser("Student", null, null))!;
-  studyRepository.saveConfig(
+  student = (await repository.identity(
+    await createUser("Student", null, null),
+  ))!;
+  await studyRepository.saveConfig(
     researcher.userId,
     { ...courseStudyDraft, enrollmentOpen: true },
-    studyRepository.config().version,
+    (await studyRepository.config()).version,
   );
-  studyRepository.consent(student, studyRepository.config().version);
-  studyRepository.assign(researcher.userId, student.participant.id, "baseline");
+  await studyRepository.consent(
+    student,
+    (await studyRepository.config()).version,
+  );
+  await studyRepository.assign(
+    researcher.userId,
+    student.participant.id,
+    "baseline",
+  );
   const document = createDocument({
     title: "Private reading title",
     text: source,
     format: "paste",
     pageCount: 1,
   });
-  repository.saveDocument(student.userId, document);
-  quizId = quizRepository.request(student, document.id).id;
+  await repository.saveDocument(student.userId, document);
+  quizId = (await quizRepository.request(student, document.id)).id;
   vi.mocked(requireIdentity).mockResolvedValue(researcher);
 });
 afterEach(() => {
@@ -121,7 +132,7 @@ it("denies participant generation, invalid output and raw provider errors", asyn
   vi.mocked(requireIdentity).mockResolvedValue(researcher);
   provider.mockResolvedValueOnce(response({ questions: [] }));
   expect((await generate()).status).toBe(503);
-  expect(quizRepository.review(quizId).status).toBe("requested");
+  expect((await quizRepository.review(quizId)).status).toBe("requested");
   provider.mockResolvedValueOnce(response(draft, "MAX_TOKENS"));
   expect((await generate(1)).status).toBe(503);
   provider.mockResolvedValueOnce(
@@ -142,11 +153,13 @@ it("denies participant generation, invalid output and raw provider errors", asyn
 });
 it("does not resurrect quiz data if the participant withdraws during generation", async () => {
   provider.mockImplementationOnce(async () => {
-    studyRepository.withdraw(student);
+    await studyRepository.withdraw(student);
     return response();
   });
   expect((await generate()).status).toBe(404);
-  expect(() => quizRepository.review(quizId)).toThrow("not found");
+  await expect(async () => await quizRepository.review(quizId)).rejects.toThrow(
+    "not found",
+  );
 });
 it("rejects unknown evidence IDs and allows another generation with the latest version", async () => {
   provider.mockResolvedValueOnce(
@@ -158,15 +171,41 @@ it("rejects unknown evidence IDs and allows another generation with the latest v
     }),
   );
   expect((await generate()).status).toBe(503);
-  expect(quizRepository.review(quizId).status).toBe("requested");
+  expect((await quizRepository.review(quizId)).status).toBe("requested");
   expect((await generate(1)).status).toBe(200);
-  expect(quizRepository.review(quizId).status).toBe("draft");
+  expect((await quizRepository.review(quizId)).status).toBe("draft");
 });
 it("does not overwrite a researcher-rejected pending generation", async () => {
   provider.mockImplementationOnce(async () => {
-    quizRepository.edit(researcher.userId, quizId, 1, "reject");
+    await quizRepository.edit(researcher.userId, quizId, 1, "reject");
     return response();
   });
   expect((await generate()).status).toBe(409);
-  expect(quizRepository.review(quizId).status).toBe("rejected");
+  expect((await quizRepository.review(quizId)).status).toBe("rejected");
+});
+
+it("claims concurrent generation once before making a provider call", async () => {
+  const originalReview = quizRepository.review.bind(quizRepository);
+  let arrivals = 0;
+  let release!: () => void;
+  const bothRead = new Promise<void>((done) => {
+    release = done;
+  });
+  const review = vi
+    .spyOn(quizRepository, "review")
+    .mockImplementation(async (id) => {
+      const quiz = await originalReview(id);
+      if (++arrivals <= 2) {
+        if (arrivals === 2) release();
+        await bothRead;
+      }
+      return quiz;
+    });
+  try {
+    const results = await Promise.all([generate(), generate()]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(provider).toHaveBeenCalledTimes(1);
+  } finally {
+    review.mockRestore();
+  }
 });

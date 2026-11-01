@@ -1,7 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
 import nextEnv from "@next/env";
-import { resolve } from "node:path";
-import { existsSync } from "node:fs";
+import { openDatabase } from "../lib/server/database-driver.ts";
 nextEnv.loadEnvConfig(process.cwd());
 const [action, email] = process.argv.slice(2);
 if (!["grant", "revoke"].includes(action) || !email) {
@@ -10,14 +8,9 @@ if (!["grant", "revoke"].includes(action) || !email) {
   );
   process.exit(1);
 }
-const path = process.env.FOCUSFLOW_DB_PATH ?? ".data/focusflow.sqlite";
-if (!existsSync(resolve(path))) {
-  console.error("Run the app and register your researcher account first.");
-  process.exit(1);
-}
-const db = new DatabaseSync(path);
+const db = openDatabase();
 try {
-  const user = db
+  const user = await db
     .prepare("SELECT id FROM users WHERE email=?")
     .get(email.trim().toLowerCase());
   if (!user) {
@@ -26,18 +19,23 @@ try {
     );
     process.exitCode = 1;
   } else {
-    db.exec(
-      "CREATE TABLE IF NOT EXISTS study_roles(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,granted_at TEXT NOT NULL)",
-    );
     if (action === "grant")
-      db.prepare(
-        "INSERT OR IGNORE INTO study_roles(user_id,granted_at) VALUES (?,?)",
-      ).run(user.id, new Date().toISOString());
-    else db.prepare("DELETE FROM study_roles WHERE user_id=?").run(user.id);
+      await db
+        .prepare(
+          "INSERT INTO study_roles(user_id,granted_at) VALUES (?,?) ON CONFLICT DO NOTHING",
+        )
+        .run(user.id, new Date().toISOString());
+    else
+      await db.prepare("DELETE FROM study_roles WHERE user_id=?").run(user.id);
     console.log(
       `Researcher access ${action === "grant" ? "granted" : "revoked"}. Refresh the app.`,
     );
   }
+} catch {
+  console.error(
+    "Could not update researcher access. Check the database connection and migrations.",
+  );
+  process.exitCode = 1;
 } finally {
-  db.close();
+  await db.close();
 }

@@ -38,13 +38,15 @@ function googleStream() {
     { headers: { "Content-Type": "text/event-stream" } },
   );
 }
-beforeEach(() => {
+beforeEach(async () => {
   googleFetch.mockReset().mockImplementation(async () => googleStream());
   vi.stubGlobal("fetch", googleFetch);
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-google-key");
   vi.stubEnv("GOOGLE_GENERATIVE_AI_MODEL", "");
-  const userId = createUser("Google test reader", null, null);
-  vi.mocked(requireIdentity).mockResolvedValue(repository.identity(userId)!);
+  const userId = await createUser("Google test reader", null, null);
+  vi.mocked(requireIdentity).mockResolvedValue(
+    (await repository.identity(userId))!,
+  );
   const document = createDocument({
     title: "Test",
     text: "A complex passage. Additional context.",
@@ -52,7 +54,7 @@ beforeEach(() => {
     pageCount: 1,
   });
   docId = document.id;
-  repository.saveDocument(userId, document);
+  await repository.saveDocument(userId, document);
 });
 afterEach(() => {
   vi.unstubAllEnvs();

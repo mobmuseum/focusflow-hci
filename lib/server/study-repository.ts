@@ -26,35 +26,26 @@ import {
   purgeExpiredStudyData,
 } from "@/lib/study-retention";
 
-function transaction<T>(run: () => T): T {
-  const db = database();
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const result = run();
-    db.exec("COMMIT");
-    return result;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+function transaction<T>(run: () => Promise<T>): Promise<T> {
+  return database().transaction(run);
 }
-export function pauseStudyTimer(userId: string) {
-  const previous = readTaskTimer(userId);
+export async function pauseStudyTimer(userId: string) {
+  const previous = await readTaskTimer(userId);
   if (previous?.state === "running") {
     const timer = advanceTimer(previous, "pause", Date.now());
-    database()
+    await database()
       .prepare(
         "UPDATE task_timers SET remaining_ms=?,started_at=NULL,state=?,version=? WHERE user_id=?",
       )
       .run(timer.remainingMs, timer.state, timer.version, userId);
   }
 }
-export function studyAudit(
+export async function studyAudit(
   researcherId: string,
   action: string,
   targetId: string | null = null,
 ) {
-  database()
+  await database()
     .prepare(
       "INSERT INTO study_audit(id,researcher_id,action,target_id,created_at) VALUES (?,?,?,?,?)",
     )
@@ -67,8 +58,8 @@ export function studyAudit(
     );
 }
 export const studyRepository = {
-  config(): StudyConfig {
-    const row = database()
+  async config(): Promise<StudyConfig> {
+    const row = await database()
       .prepare("SELECT version,config FROM study_config WHERE id=1")
       .get();
     return {
@@ -78,16 +69,16 @@ export const studyRepository = {
       version: Number(row?.version ?? 0),
     };
   },
-  saveConfig(researcherId: string, raw: unknown, version: number) {
+  async saveConfig(researcherId: string, raw: unknown, version: number) {
     const config = studyConfigSchema.parse(raw);
-    return transaction(() => {
-      if (this.config().version !== version)
+    return await transaction(async () => {
+      if ((await this.config()).version !== version)
         throw new HttpError(
           409,
           "Study settings changed. Reload before saving.",
         );
       if (
-        database()
+        await database()
           .prepare(
             "SELECT session_id FROM study_sessions WHERE status='active' LIMIT 1",
           )
@@ -102,27 +93,30 @@ export const studyRepository = {
           400,
           "Complete the consent and privacy information before opening enrollment.",
         );
-      database()
+      await database()
         .prepare(
           "INSERT INTO study_config(id,version,config) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,config=excluded.config",
         )
         .run(version + 1, JSON.stringify(config));
-      studyAudit(researcherId, "config_saved");
-      return this.config();
+      await studyAudit(researcherId, "config_saved");
+      return await this.config();
     });
   },
-  enrollment(participantId: string): StudyEnrollment | null {
-    const row = database()
+  async enrollment(participantId: string): Promise<StudyEnrollment | null> {
+    const row = await database()
       .prepare(
-        "SELECT consent_version consentVersion,assigned_condition assignedCondition,withdrawn_at withdrawnAt,expires_at expiresAt FROM study_enrollments WHERE participant_id=?",
+        'SELECT consent_version "consentVersion",assigned_condition "assignedCondition",withdrawn_at "withdrawnAt",expires_at "expiresAt" FROM study_enrollments WHERE participant_id=?',
       )
       .get(participantId);
     return row ? ({ ...row } as unknown as StudyEnrollment) : null;
   },
-  session(participantId: string, id: string): StudySession | null {
-    const row = database()
+  async session(
+    participantId: string,
+    id: string,
+  ): Promise<StudySession | null> {
+    const row = await database()
       .prepare(
-        "SELECT s.id,ss.condition,s.document_id docId,ss.task_id taskId,s.started_at startedAt,s.ended_at endedAt,ss.status,ss.tlx,ss.quiz_id quizId,ss.quiz_score quizScore,ss.quiz_skipped quizSkipped FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id WHERE s.participant_id=? AND s.id=?",
+        'SELECT s.id,ss.condition,s.document_id "docId",ss.task_id "taskId",s.started_at "startedAt",s.ended_at "endedAt",ss.status,ss.tlx,ss.quiz_id "quizId",ss.quiz_score "quizScore",ss.quiz_skipped "quizSkipped" FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id WHERE s.participant_id=? AND s.id=?',
       )
       .get(participantId, id);
     return row
@@ -133,17 +127,17 @@ export const studyRepository = {
         } as unknown as StudySession)
       : null;
   },
-  current(participantId: string): StudySession | null {
-    const row = database()
+  async current(participantId: string): Promise<StudySession | null> {
+    const row = await database()
       .prepare(
         "SELECT s.id FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id WHERE s.participant_id=? AND ss.status IN ('active','assessment') ORDER BY s.started_at DESC LIMIT 1",
       )
       .get(participantId);
-    return row ? this.session(participantId, String(row.id)) : null;
+    return row ? await this.session(participantId, String(row.id)) : null;
   },
-  status(identity: Identity): StudyStatus {
-    purgeExpiredStudyData(database());
-    const receiptRow = database()
+  async status(identity: Identity): Promise<StudyStatus> {
+    await purgeExpiredStudyData(database());
+    const receiptRow = await database()
       .prepare(
         "SELECT consent_snapshot FROM study_enrollments WHERE participant_id=?",
       )
@@ -155,17 +149,17 @@ export const studyRepository = {
       : null;
     return {
       serverNow: Date.now(),
-      config: this.config(),
+      config: await this.config(),
       receipt,
-      enrollment: this.enrollment(identity.participant.id),
-      session: this.current(identity.participant.id),
+      enrollment: await this.enrollment(identity.participant.id),
+      session: await this.current(identity.participant.id),
       participantId: identity.participant.id,
-      researcher: isResearcher(identity.userId),
+      researcher: await isResearcher(identity.userId),
     };
   },
-  consent(identity: Identity, version: number) {
-    return transaction(() => {
-      const config = this.config();
+  async consent(identity: Identity, version: number) {
+    return await transaction(async () => {
+      const config = await this.config();
       if (
         !config.enrollmentOpen ||
         !consentReady(config) ||
@@ -175,11 +169,11 @@ export const studyRepository = {
           409,
           "The study information changed or enrollment is closed. Review it again.",
         );
-      const old = this.enrollment(identity.participant.id);
+      const old = await this.enrollment(identity.participant.id);
       if (old?.withdrawnAt)
         throw new HttpError(409, "This enrollment has been withdrawn.");
       if (old?.consentVersion === version && old.expiresAt > Date.now()) return;
-      database()
+      await database()
         .prepare(
           "INSERT INTO study_enrollments(participant_id,consent_version,consent_snapshot,consented_at,expires_at) VALUES (?,?,?,?,?) ON CONFLICT(participant_id) DO UPDATE SET consent_version=excluded.consent_version,consent_snapshot=excluded.consent_snapshot,consented_at=excluded.consented_at,expires_at=excluded.expires_at",
         )
@@ -192,8 +186,8 @@ export const studyRepository = {
         );
     });
   },
-  eligible(participantId: string) {
-    const enrollment = this.enrollment(participantId);
+  async eligible(participantId: string) {
+    const enrollment = await this.enrollment(participantId);
     if (
       !enrollment ||
       enrollment.withdrawnAt ||
@@ -202,9 +196,13 @@ export const studyRepository = {
       throw new HttpError(403, "An active study consent is required.");
     return enrollment;
   },
-  assign(researcherId: string, participantId: string, condition: Condition) {
-    return transaction(() => {
-      const enrollment = this.eligible(participantId);
+  async assign(
+    researcherId: string,
+    participantId: string,
+    condition: Condition,
+  ) {
+    return await transaction(async () => {
+      const enrollment = await this.eligible(participantId);
       if (enrollment.assignedCondition === condition) return;
       if (
         enrollment.assignedCondition &&
@@ -214,79 +212,82 @@ export const studyRepository = {
           409,
           "This participant already has a condition. This study uses one version per participant.",
         );
-      database()
+      await database()
         .prepare(
           "UPDATE study_enrollments SET assigned_condition=? WHERE participant_id=?",
         )
         .run(condition, participantId);
-      const row = database()
+      const row = (await database()
         .prepare("SELECT user_id FROM participants WHERE id=?")
-        .get(participantId)!;
-      pauseStudyTimer(String(row.user_id));
-      database()
+        .get(participantId))!;
+      await pauseStudyTimer(String(row.user_id));
+      await database()
         .prepare(
           "UPDATE sessions SET ended_at=? WHERE participant_id=? AND ended_at IS NULL",
         )
         .run(new Date().toISOString(), participantId);
-      database()
+      await database()
         .prepare("UPDATE participants SET condition=? WHERE id=?")
         .run(condition, participantId);
-      studyAudit(researcherId, `assigned_${condition}`, participantId);
+      await studyAudit(researcherId, `assigned_${condition}`, participantId);
     });
   },
-  start(
+  async start(
     identity: Identity,
     input: { docId: string | null; taskId: string | null },
   ) {
-    return transaction(() => {
-      const enrollment = this.eligible(identity.participant.id);
+    return await transaction(async () => {
+      const enrollment = await this.eligible(identity.participant.id);
       if (!enrollment.assignedCondition)
         throw new HttpError(
           409,
           "Wait for the researcher to assign your condition.",
         );
-      if (enrollment.consentVersion !== this.config().version)
+      if (enrollment.consentVersion !== (await this.config()).version)
         throw new HttpError(
           409,
           "Please review the updated study information first.",
         );
-      if (this.current(identity.participant.id))
+      if (await this.current(identity.participant.id))
         throw new HttpError(
           409,
           "Finish your existing session and assessment first.",
         );
-      if (input.docId && !repository.document(identity.userId, input.docId))
+      if (
+        input.docId &&
+        !(await repository.document(identity.userId, input.docId))
+      )
         throw new HttpError(404, "Document not found.");
       const task = input.taskId
-        ? taskRepository.get(identity.userId, input.taskId)
+        ? await taskRepository.get(identity.userId, input.taskId)
         : null;
       if (input.taskId && !task) throw new HttpError(404, "Task not found.");
       if (
         input.docId &&
-        !database()
+        !(await database()
           .prepare(
             "SELECT id FROM study_quizzes WHERE participant_id=? AND document_id=? AND status='approved' AND expires_at>? LIMIT 1",
           )
-          .get(identity.participant.id, input.docId, Date.now())
+          .get(identity.participant.id, input.docId, Date.now()))
       )
         throw new HttpError(
           409,
           "Request a quiz and wait for researcher review before starting a reading session.",
         );
       const quiz = input.docId
-        ? database()
+        ? await database()
             .prepare(
               "SELECT id FROM study_quizzes WHERE participant_id=? AND document_id=? AND status='approved' AND expires_at>? ORDER BY reviewed_at DESC LIMIT 1",
             )
             .get(identity.participant.id, input.docId, Date.now())
         : null;
-      database()
+      await database()
         .prepare(
           "UPDATE sessions SET ended_at=? WHERE participant_id=? AND ended_at IS NULL",
         )
         .run(new Date().toISOString(), identity.participant.id);
       const id = randomUUID();
-      database()
+      await database()
         .prepare(
           "INSERT INTO sessions(id,participant_id,document_id,started_at) VALUES (?,?,?,?)",
         )
@@ -296,7 +297,7 @@ export const studyRepository = {
           input.docId,
           new Date().toISOString(),
         );
-      database()
+      await database()
         .prepare(
           "INSERT INTO study_sessions(session_id,condition,config_version,task_id,initial_steps,status,quiz_id,expires_at) VALUES (?,?,?,?,?,'active',?,?)",
         )
@@ -311,22 +312,22 @@ export const studyRepository = {
           quiz ? String(quiz.id) : null,
           enrollment.expiresAt,
         );
-      return this.session(identity.participant.id, id)!;
+      return (await this.session(identity.participant.id, id))!;
     });
   },
-  finish(identity: Identity, id: string) {
-    return transaction(() => {
-      this.eligible(identity.participant.id);
-      const session = this.session(identity.participant.id, id);
+  async finish(identity: Identity, id: string) {
+    return await transaction(async () => {
+      await this.eligible(identity.participant.id);
+      const session = await this.session(identity.participant.id, id);
       if (!session) throw new HttpError(404, "Session not found.");
       if (session.status !== "active") return session;
       const task = session.taskId
-        ? taskRepository.get(identity.userId, session.taskId)
+        ? await taskRepository.get(identity.userId, session.taskId)
         : null;
-      database()
+      await database()
         .prepare("UPDATE sessions SET ended_at=? WHERE id=?")
         .run(new Date().toISOString(), id);
-      database()
+      await database()
         .prepare(
           "UPDATE study_sessions SET status='assessment',final_steps=? WHERE session_id=?",
         )
@@ -336,14 +337,14 @@ export const studyRepository = {
           ),
           id,
         );
-      pauseStudyTimer(identity.userId);
-      return this.session(identity.participant.id, id)!;
+      await pauseStudyTimer(identity.userId);
+      return (await this.session(identity.participant.id, id))!;
     });
   },
-  saveTlx(identity: Identity, id: string, raw: TlxRatings) {
-    return transaction(() => {
-      this.eligible(identity.participant.id);
-      const session = this.session(identity.participant.id, id);
+  async saveTlx(identity: Identity, id: string, raw: TlxRatings) {
+    return await transaction(async () => {
+      await this.eligible(identity.participant.id);
+      const session = await this.session(identity.participant.id, id);
       if (!session || session.status !== "assessment")
         throw new HttpError(
           409,
@@ -354,24 +355,24 @@ export const studyRepository = {
           409,
           "The workload form has already been submitted.",
         );
-      database()
+      await database()
         .prepare("UPDATE study_sessions SET tlx=? WHERE session_id=?")
         .run(JSON.stringify(tlxSchema.parse(raw)), id);
-      this.completeIfReady(identity.participant.id, id);
+      await this.completeIfReady(identity.participant.id, id);
     });
   },
-  abandon(identity: Identity, id: string) {
-    return transaction(() => {
-      const session = this.session(identity.participant.id, id);
+  async abandon(identity: Identity, id: string) {
+    return await transaction(async () => {
+      const session = await this.session(identity.participant.id, id);
       if (!session || !["active", "assessment"].includes(session.status))
         return;
       const task = session.taskId
-        ? taskRepository.get(identity.userId, session.taskId)
+        ? await taskRepository.get(identity.userId, session.taskId)
         : null;
-      database()
+      await database()
         .prepare("UPDATE sessions SET ended_at=COALESCE(ended_at,?) WHERE id=?")
         .run(new Date().toISOString(), id);
-      database()
+      await database()
         .prepare(
           "UPDATE study_sessions SET status='abandoned',final_steps=COALESCE(final_steps,?) WHERE session_id=?",
         )
@@ -381,24 +382,24 @@ export const studyRepository = {
           ),
           id,
         );
-      pauseStudyTimer(identity.userId);
+      await pauseStudyTimer(identity.userId);
     });
   },
-  completeIfReady(participantId: string, id: string) {
-    const session = this.session(participantId, id);
+  async completeIfReady(participantId: string, id: string) {
+    const session = await this.session(participantId, id);
     if (
       session?.tlx &&
       (!session.quizId || session.quizScore !== null || session.quizSkipped)
     )
-      database()
+      await database()
         .prepare(
           "UPDATE study_sessions SET status='completed' WHERE session_id=?",
         )
         .run(id);
   },
-  withdraw(identity: Identity) {
-    return transaction(() => {
-      const row = database()
+  async withdraw(identity: Identity) {
+    return await transaction(async () => {
+      const row = await database()
         .prepare(
           "SELECT consent_snapshot FROM study_enrollments WHERE participant_id=?",
         )
@@ -407,23 +408,23 @@ export const studyRepository = {
       const config = studyReceiptSchema.safeParse(
         JSON.parse(String(row.consent_snapshot)),
       );
-      pauseStudyTimer(identity.userId);
+      await pauseStudyTimer(identity.userId);
       if (config.success && config.data.withdrawalAction === "retain") {
-        database()
+        await database()
           .prepare(
             "UPDATE study_sessions SET status='abandoned' WHERE session_id IN (SELECT id FROM sessions WHERE participant_id=?) AND status IN ('active','assessment')",
           )
           .run(identity.participant.id);
-        database()
+        await database()
           .prepare(
             "UPDATE sessions SET ended_at=? WHERE participant_id=? AND ended_at IS NULL",
           )
           .run(new Date().toISOString(), identity.participant.id);
-        database()
+        await database()
           .prepare("DELETE FROM study_quizzes WHERE participant_id=?")
           .run(identity.participant.id);
-      } else deleteStudyRecords(database(), identity.participant.id);
-      database()
+      } else await deleteStudyRecords(database(), identity.participant.id);
+      await database()
         .prepare(
           "UPDATE study_enrollments SET withdrawn_at=?,consent_version=0,consent_snapshot='{}',consented_at='',assigned_condition=NULL WHERE participant_id=?",
         )

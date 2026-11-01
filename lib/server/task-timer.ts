@@ -4,15 +4,15 @@ import { advanceTimer, remainingAt, timerActionSchema } from "@/lib/timer";
 import { database } from "@/lib/server/db";
 import { taskRepository } from "@/lib/server/task-repository";
 import { HttpError } from "@/lib/server/http";
-export function readTaskTimer(userId: string): TaskTimer | null {
-  const row = database()
+export async function readTaskTimer(userId: string): Promise<TaskTimer | null> {
+  const row = await database()
     .prepare(
-      "SELECT task_id taskId,step_id stepId,duration_ms durationMs,remaining_ms remainingMs,started_at startedAt,state,version FROM task_timers WHERE user_id = ?",
+      'SELECT task_id "taskId",step_id "stepId",duration_ms "durationMs",remaining_ms "remainingMs",started_at "startedAt",state,version FROM task_timers WHERE user_id = ?',
     )
     .get(userId);
   return row ? (row as unknown as TaskTimer) : null;
 }
-export function changeTaskTimer(
+export async function changeTaskTimer(
   userId: string,
   taskId: string,
   raw: TimerAction,
@@ -20,11 +20,10 @@ export function changeTaskTimer(
 ) {
   const input = timerActionSchema.parse(raw);
   const db = database();
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const task = taskRepository.get(userId, taskId);
+  return await db.transaction(async () => {
+    const task = await taskRepository.get(userId, taskId);
     if (!task) throw new HttpError(404, "Task not found.");
-    const previous = readTaskTimer(userId);
+    const previous = await readTaskTimer(userId);
     if ((previous?.version ?? null) !== input.version)
       throw new HttpError(
         409,
@@ -66,22 +65,20 @@ export function changeTaskTimer(
         );
       }
     }
-    db.prepare(
-      "INSERT INTO task_timers (user_id,task_id,step_id,duration_ms,remaining_ms,started_at,state,version) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET task_id=excluded.task_id,step_id=excluded.step_id,duration_ms=excluded.duration_ms,remaining_ms=excluded.remaining_ms,started_at=excluded.started_at,state=excluded.state,version=excluded.version",
-    ).run(
-      userId,
-      timer.taskId,
-      timer.stepId,
-      timer.durationMs,
-      timer.remainingMs,
-      timer.startedAt,
-      timer.state,
-      timer.version,
-    );
-    db.exec("COMMIT");
+    await db
+      .prepare(
+        "INSERT INTO task_timers (user_id,task_id,step_id,duration_ms,remaining_ms,started_at,state,version) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET task_id=excluded.task_id,step_id=excluded.step_id,duration_ms=excluded.duration_ms,remaining_ms=excluded.remaining_ms,started_at=excluded.started_at,state=excluded.state,version=excluded.version",
+      )
+      .run(
+        userId,
+        timer.taskId,
+        timer.stepId,
+        timer.durationMs,
+        timer.remainingMs,
+        timer.startedAt,
+        timer.state,
+        timer.version,
+      );
     return timer;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  });
 }

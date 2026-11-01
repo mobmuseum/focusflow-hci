@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.13.0"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "next dev",
@@ -13,8 +13,11 @@
     "lint": "eslint app components lib stores tests scripts *.config.* --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:postgres": "vitest run --config vitest.postgres.config.ts",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "db:check": "node scripts/check-database.mjs",
+    "study:cleanup": "node scripts/cleanup-study.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "postinstall": "node scripts/setup-assets.mjs"
@@ -27,6 +30,7 @@
     "clsx": "^2.1.1",
     "next": "15.5.28",
     "pdfjs-dist": "^6.2.108",
+    "postgres": "^4.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "server-only": "^0.0.1",
@@ -36,6 +40,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",
+    "@electric-sql/pglite": "^0.5.14",
     "@eslint/eslintrc": "^3.3.1",
     "@playwright/test": "^1.55.0",
     "@types/node": "^24.0.0",

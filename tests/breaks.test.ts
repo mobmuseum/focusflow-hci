@@ -14,31 +14,31 @@ function request() {
     headers: { origin: "http://localhost:3000", host: "localhost:3000" },
   });
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.mocked(requireIdentity).mockResolvedValue(
-    repository.identity(createUser("Worker", null, null))!,
+    (await repository.identity(await createUser("Worker", null, null)))!,
   );
 });
 it("pauses only the account's running timer, preserves the task and is idempotent", async () => {
   const identity = await requireIdentity();
-  const task = taskRepository.create(identity.userId, {
+  const task = await taskRepository.create(identity.userId, {
     title: "Work",
     source: "manual",
     steps: [{ text: "Read a paper", estMinutes: 5 }],
   });
-  const timer = changeTaskTimer(
+  const timer = await changeTaskTimer(
     identity.userId,
     task.id,
     { action: "start", stepId: task.steps[0]!.id, version: null },
     Date.now() - 60000,
   );
-  const other = createUser("Other", null, null);
-  const otherTask = taskRepository.create(other, {
+  const other = await createUser("Other", null, null);
+  const otherTask = await taskRepository.create(other, {
     title: "Other",
     source: "manual",
     steps: [{ text: "Other work", estMinutes: 5 }],
   });
-  changeTaskTimer(other, otherTask.id, {
+  await changeTaskTimer(other, otherTask.id, {
     action: "start",
     stepId: otherTask.steps[0]!.id,
     version: null,
@@ -49,15 +49,15 @@ it("pauses only the account's running timer, preserves the task and is idempoten
     state: "paused",
     version: timer.version + 1,
   });
-  expect(readTaskTimer(identity.userId)!.remainingMs).toBeLessThanOrEqual(
-    240000,
-  );
-  expect(readTaskTimer(other)!.state).toBe("running");
   expect(
-    taskRepository.get(identity.userId, task.id)!.steps[0]!.completed,
+    (await readTaskTimer(identity.userId))!.remainingMs,
+  ).toBeLessThanOrEqual(240000);
+  expect((await readTaskTimer(other))!.state).toBe("running");
+  expect(
+    (await taskRepository.get(identity.userId, task.id))!.steps[0]!.completed,
   ).toBe(false);
   expect((await (await POST(request())).json()).pausedTimer).toBeNull();
-  expect(readTaskTimer(identity.userId)!.state).toBe("paused");
+  expect((await readTaskTimer(identity.userId))!.state).toBe("paused");
 });
 it("rejects baseline before changing a timer", async () => {
   const identity = await requireIdentity();

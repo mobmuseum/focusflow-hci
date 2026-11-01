@@ -15,12 +15,14 @@ export default async function AppLayout({
   return (
     <AppProvider
       identity={identity}
-      initialSettings={repository.settings(identity.userId)}
+      initialSettings={await repository.settings(identity.userId)}
     >
       <AdaptiveProvider
-        initialPreferences={adaptiveRepository.preferences(identity.userId)}
+        initialPreferences={await adaptiveRepository.preferences(
+          identity.userId,
+        )}
       >
-        <StudyProvider initialStatus={studyRepository.status(identity)}>
+        <StudyProvider initialStatus={await studyRepository.status(identity)}>
           <AppShell>{children}</AppShell>
         </StudyProvider>
       </AdaptiveProvider>

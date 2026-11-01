@@ -1,4 +1,3 @@
-import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 
 /** Additive migration: never replace an existing user's reading or task data. */

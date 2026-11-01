@@ -14,7 +14,7 @@ export async function GET(_request: Request, context: Context) {
   try {
     const identity = await requireIdentity();
     const { taskId } = await context.params;
-    const task = taskRepository.get(
+    const task = await taskRepository.get(
       identity.userId,
       z.string().uuid().parse(taskId),
     );
@@ -33,14 +33,14 @@ export async function PATCH(request: Request, context: Context) {
     const identity = await requireIdentity();
     const { taskId } = await context.params;
     const input = taskMutationSchema.parse(await readJson(request, 100000));
-    const task = taskRepository.mutate(
+    const task = await taskRepository.mutate(
       identity.userId,
       z.string().uuid().parse(taskId),
       input,
     );
     return Response.json({
       task,
-      progress: taskRepository.daily(identity.userId, input.timeZone),
+      progress: await taskRepository.daily(identity.userId, input.timeZone),
     });
   } catch (error) {
     return apiError(error);

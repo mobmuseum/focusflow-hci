@@ -19,7 +19,7 @@ export async function PATCH(request: Request) {
         "Reading tools are disabled for the baseline condition.",
       );
     const input = settingsSchema.parse(await readJson(request, 4096));
-    repository.saveSettings(identity.userId, input);
+    await repository.saveSettings(identity.userId, input);
     return Response.json({ settings: input });
   } catch (error) {
     return apiError(error);

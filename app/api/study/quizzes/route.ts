@@ -13,7 +13,7 @@ export async function GET() {
   try {
     const identity = await requireIdentity();
     return Response.json(
-      { quizzes: quizRepository.list(identity.participant.id) },
+      { quizzes: await quizRepository.list(identity.participant.id) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -28,10 +28,12 @@ export async function POST(request: Request) {
       .object({ docId: z.string().uuid(), sharing: z.literal(true) })
       .strict()
       .parse(await readJson(request, 1024));
-    if (!takeRateLimit("quiz_request", identity.userId, 10, 60000).allowed)
+    if (
+      !(await takeRateLimit("quiz_request", identity.userId, 10, 60000)).allowed
+    )
       throw new HttpError(429, "Please wait before requesting another quiz.");
     return Response.json({
-      quiz: quizRepository.request(identity, input.docId),
+      quiz: await quizRepository.request(identity, input.docId),
     });
   } catch (error) {
     return apiError(error);

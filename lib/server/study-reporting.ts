@@ -13,56 +13,57 @@ import {
   type TelemetryEvent,
 } from "@/lib/telemetry-schema";
 
-export function studyParticipants() {
-  purgeExpiredStudyData(database());
-  return database()
+export async function studyParticipants() {
+  await purgeExpiredStudyData(database());
+  return await database()
     .prepare(
-      "SELECT e.participant_id id,e.assigned_condition condition,e.consent_version consentVersion,e.consented_at consentedAt,e.withdrawn_at withdrawnAt,e.expires_at expiresAt FROM study_enrollments e ORDER BY e.consented_at DESC",
+      'SELECT e.participant_id id,e.assigned_condition condition,e.consent_version "consentVersion",e.consented_at "consentedAt",e.withdrawn_at "withdrawnAt",e.expires_at "expiresAt" FROM study_enrollments e ORDER BY e.consented_at DESC',
     )
     .all();
 }
-export function studyQuizQueue() {
-  return database()
+export async function studyQuizQueue() {
+  return await database()
     .prepare(
-      "SELECT q.id,q.participant_id participantId,q.status,q.version,q.created_at createdAt,LENGTH(q.source_excerpt) characters FROM study_quizzes q JOIN study_enrollments e ON e.participant_id=q.participant_id WHERE e.withdrawn_at IS NULL AND e.expires_at>? AND q.expires_at>? ORDER BY q.created_at DESC",
+      'SELECT q.id,q.participant_id "participantId",q.status,q.version,q.created_at "createdAt",LENGTH(q.source_excerpt) characters FROM study_quizzes q JOIN study_enrollments e ON e.participant_id=q.participant_id WHERE e.withdrawn_at IS NULL AND e.expires_at>? AND q.expires_at>? ORDER BY q.created_at DESC',
     )
     .all(Date.now(), Date.now());
 }
-export function studySessionRows() {
-  purgeExpiredStudyData(database());
-  return database()
+export async function studySessionRows() {
+  await purgeExpiredStudyData(database());
+  return await database()
     .prepare(
-      "SELECT s.id,s.participant_id participantId,s.started_at startedAt,s.ended_at endedAt,ss.* FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN study_enrollments e ON e.participant_id=s.participant_id WHERE e.withdrawn_at IS NULL AND e.expires_at>? AND ss.expires_at>? ORDER BY s.started_at DESC",
+      'SELECT s.id,s.participant_id "participantId",s.started_at "startedAt",s.ended_at "endedAt",ss.* FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN study_enrollments e ON e.participant_id=s.participant_id WHERE e.withdrawn_at IS NULL AND e.expires_at>? AND ss.expires_at>? ORDER BY s.started_at DESC',
     )
     .all(Date.now(), Date.now());
 }
-function validEvents(sessionId: string) {
-  return database()
-    .prepare(
-      "SELECT id,type,payload,timestamp,received_at receivedAt FROM events WHERE session_id=? ORDER BY timestamp,received_at,id",
-    )
-    .all(sessionId)
-    .flatMap((row) => {
-      try {
-        const parsed = telemetryEventSchema.safeParse({
-          id: row.id,
-          type: row.type,
-          payload: JSON.parse(String(row.payload)),
-          timestamp: row.timestamp,
-          studySessionId: sessionId,
-        });
-        return parsed.success
-          ? [{ event: parsed.data, receivedAt: String(row.receivedAt) }]
-          : [];
-      } catch {
-        return [];
-      }
-    });
+async function validEvents(sessionId: string) {
+  return (
+    await database()
+      .prepare(
+        'SELECT id,type,payload,timestamp,received_at "receivedAt" FROM events WHERE session_id=? ORDER BY timestamp,received_at,id',
+      )
+      .all(sessionId)
+  ).flatMap((row) => {
+    try {
+      const parsed = telemetryEventSchema.safeParse({
+        id: row.id,
+        type: row.type,
+        payload: JSON.parse(String(row.payload)),
+        timestamp: row.timestamp,
+        studySessionId: sessionId,
+      });
+      return parsed.success
+        ? [{ event: parsed.data, receivedAt: String(row.receivedAt) }]
+        : [];
+    } catch {
+      return [];
+    }
+  });
 }
-export function sessionMetrics(
-  row: ReturnType<typeof studySessionRows>[number],
+export async function sessionMetrics(
+  row: Awaited<ReturnType<typeof studySessionRows>>[number],
 ) {
-  const events = validEvents(String(row.id));
+  const events = await validEvents(String(row.id));
   const activity = events.flatMap(({ event }) =>
     event.type === "study_activity"
       ? [
@@ -101,7 +102,7 @@ export function sessionMetrics(
     events: events.length,
   };
 }
-export function sessionExport() {
+export async function sessionExport() {
   const rows: unknown[][] = [
     [
       "metric_version",
@@ -131,8 +132,8 @@ export function sessionExport() {
       "quiz_skipped",
     ],
   ];
-  for (const row of studySessionRows()) {
-    const metrics = sessionMetrics(row);
+  for (const row of await studySessionRows()) {
+    const metrics = await sessionMetrics(row);
     rows.push([
       METRIC_VERSION,
       row.participantId,
@@ -163,7 +164,7 @@ export function sessionExport() {
   }
   return csvRows(rows);
 }
-export function eventExport() {
+export async function eventExport() {
   const rows: unknown[][] = [
     [
       "participant_id",
@@ -176,8 +177,8 @@ export function eventExport() {
       "payload_json",
     ],
   ];
-  for (const session of studySessionRows())
-    for (const { event, receivedAt } of validEvents(String(session.id)))
+  for (const session of await studySessionRows())
+    for (const { event, receivedAt } of await validEvents(String(session.id)))
       rows.push([
         session.participantId,
         session.id,
@@ -190,7 +191,7 @@ export function eventExport() {
       ]);
   return csvRows(rows);
 }
-export function responseExport() {
+export async function responseExport() {
   const rows: unknown[][] = [
     [
       "participant_id",
@@ -206,7 +207,7 @@ export function responseExport() {
       "skipped",
     ],
   ];
-  for (const session of studySessionRows())
+  for (const session of await studySessionRows())
     if (session.quiz_id) {
       const answers = session.quiz_answers
         ? (JSON.parse(String(session.quiz_answers)) as number[])

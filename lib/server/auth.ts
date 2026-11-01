@@ -31,40 +31,41 @@ export async function verifyPassword(password: string, encoded: string) {
   const expected = Buffer.from(hash, "hex");
   return expected.length === key.length && timingSafeEqual(expected, key);
 }
-export function createUser(
+export async function createUser(
   displayName: string,
   email: string | null,
   passwordHash: string | null,
 ) {
   const db = database();
   const id = randomUUID();
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    db.prepare(
-      "INSERT INTO users (id,email,password_hash,display_name,created_at) VALUES (?,?,?,?,?)",
-    ).run(id, email, passwordHash, displayName, new Date().toISOString());
-    db.prepare(
-      "INSERT INTO participants (id,user_id,condition) VALUES (?,?,?)",
-    ).run(randomUUID(), id, initialCondition());
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  await db.transaction(async () => {
+    await db
+      .prepare(
+        "INSERT INTO users (id,email,password_hash,display_name,created_at) VALUES (?,?,?,?,?)",
+      )
+      .run(id, email, passwordHash, displayName, new Date().toISOString());
+    await db
+      .prepare("INSERT INTO participants (id,user_id,condition) VALUES (?,?,?)")
+      .run(randomUUID(), id, initialCondition());
+  });
   return id;
 }
 export async function startSession(userId: string) {
   const token = randomBytes(32).toString("hex");
   const maxAge = SESSION_DAYS * 86400;
   const db = database();
-  db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").run(Date.now());
-  db.prepare(
-    "INSERT INTO auth_sessions (token_hash,user_id,expires_at) VALUES (?,?,?)",
-  ).run(digest(token), userId, Date.now() + maxAge * 1000);
+  await db
+    .prepare("DELETE FROM auth_sessions WHERE expires_at <= ?")
+    .run(Date.now());
+  await db
+    .prepare(
+      "INSERT INTO auth_sessions (token_hash,user_id,expires_at) VALUES (?,?,?)",
+    )
+    .run(digest(token), userId, Date.now() + maxAge * 1000);
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.AUTH_COOKIE_SECURE === "true",
+    secure: !!process.env.VERCEL || process.env.AUTH_COOKIE_SECURE === "true",
     path: "/",
     maxAge,
   });
@@ -72,12 +73,12 @@ export async function startSession(userId: string) {
 export async function getIdentity() {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
-  const row = database()
+  const row = await database()
     .prepare(
       "SELECT user_id FROM auth_sessions WHERE token_hash = ? AND expires_at > ?",
     )
     .get(digest(token), Date.now());
-  return row ? repository.identity(String(row.user_id)) : null;
+  return row ? await repository.identity(String(row.user_id)) : null;
 }
 export async function requireIdentity() {
   const identity = await getIdentity();
@@ -94,16 +95,18 @@ export async function endSession() {
   const token = cookieJar.get(COOKIE)?.value;
   if (token) {
     const db = database();
-    const row = db
+    const row = await db
       .prepare("SELECT user_id FROM auth_sessions WHERE token_hash = ?")
       .get(digest(token));
     if (row)
-      db.prepare(
-        "UPDATE sessions SET ended_at = ? WHERE participant_id IN (SELECT id FROM participants WHERE user_id = ?) AND ended_at IS NULL",
-      ).run(new Date().toISOString(), String(row.user_id));
-    db.prepare("DELETE FROM auth_sessions WHERE token_hash = ?").run(
-      digest(token),
-    );
+      await db
+        .prepare(
+          "UPDATE sessions SET ended_at = ? WHERE participant_id IN (SELECT id FROM participants WHERE user_id = ?) AND ended_at IS NULL",
+        )
+        .run(new Date().toISOString(), String(row.user_id));
+    await db
+      .prepare("DELETE FROM auth_sessions WHERE token_hash = ?")
+      .run(digest(token));
   }
   cookieJar.delete(COOKIE);
 }

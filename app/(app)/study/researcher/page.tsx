@@ -5,7 +5,7 @@ import { isResearcher } from "@/lib/server/study-access";
 import { ResearcherWorkspace } from "@/components/study/researcher-workspace";
 export default async function ResearcherPage() {
   const identity = await requirePageIdentity();
-  if (!isResearcher(identity.userId)) notFound();
+  if (!(await isResearcher(identity.userId))) notFound();
   return (
     <main
       id="main-content"

@@ -8,7 +8,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const identity = await requireResearcher();
     const input = assignmentSchema.parse(await readJson(request, 1024));
-    studyRepository.assign(
+    await studyRepository.assign(
       identity.userId,
       input.participantId,
       input.condition,

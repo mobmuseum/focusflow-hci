@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const identity = await requireIdentity();
-    if (!takeRateLimit("import", identity.userId, 20, 60000).allowed)
+    if (!(await takeRateLimit("import", identity.userId, 20, 60000)).allowed)
       throw new HttpError(
         429,
         "Please wait a moment before importing another document.",
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       await readJson(request, 6 * 1024 * 1024),
     );
     const document = createDocument(input);
-    repository.saveDocument(identity.userId, document);
+    await repository.saveDocument(identity.userId, document);
     return Response.json(
       {
         id: document.id,

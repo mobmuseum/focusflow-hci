@@ -16,11 +16,11 @@ export async function GET(request: Request) {
       .parse(new URL(request.url).searchParams.get("kind") ?? "sessions");
     const csv =
       kind === "events"
-        ? eventExport()
+        ? await eventExport()
         : kind === "responses"
-          ? responseExport()
-          : sessionExport();
-    studyAudit(identity.userId, `export_${kind}`);
+          ? await responseExport()
+          : await sessionExport();
+    await studyAudit(identity.userId, `export_${kind}`);
     return new Response(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",

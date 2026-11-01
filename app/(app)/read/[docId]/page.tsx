@@ -10,12 +10,12 @@ export default async function ReaderPage({
 }) {
   const identity = await requirePageIdentity();
   const { docId } = await params;
-  const document = repository.document(identity.userId, docId);
+  const document = await repository.document(identity.userId, docId);
   if (!document) notFound();
   return (
     <ReaderWorkspace
       document={document}
-      initialParagraphIndex={getReaderPosition(identity.userId, docId)}
+      initialParagraphIndex={await getReaderPosition(identity.userId, docId)}
     />
   );
 }

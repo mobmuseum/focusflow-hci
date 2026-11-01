@@ -25,11 +25,12 @@ export async function POST(request: Request) {
     const identity = await requireIdentity();
     const input = actionSchema.parse(await readJson(request, 5000));
     if (input.action === "start")
-      studyRepository.start(identity, input.selection);
+      await studyRepository.start(identity, input.selection);
     else if (input.action === "finish")
-      studyRepository.finish(identity, input.sessionId);
-    else studyRepository.saveTlx(identity, input.sessionId, input.ratings);
-    return Response.json(studyRepository.status(identity));
+      await studyRepository.finish(identity, input.sessionId);
+    else
+      await studyRepository.saveTlx(identity, input.sessionId, input.ratings);
+    return Response.json(await studyRepository.status(identity));
   } catch (error) {
     return apiError(error);
   }

@@ -4,9 +4,12 @@ import { apiError } from "@/lib/server/http";
 export const runtime = "nodejs";
 export async function GET() {
   try {
-    return Response.json(studyRepository.status(await requireIdentity()), {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return Response.json(
+      await studyRepository.status(await requireIdentity()),
+      {
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
   } catch (error) {
     return apiError(error);
   }

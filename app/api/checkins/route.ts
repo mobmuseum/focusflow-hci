@@ -17,9 +17,11 @@ export async function POST(request: Request) {
     if (!conditionPolicy(identity.participant.condition).checkins)
       throw new HttpError(403, "Check-ins are disabled for this condition.");
     const scores = checkinSchema.parse(await readJson(request, 1024));
-    if (!takeRateLimit("checkin", identity.userId, 20, 60000).allowed)
+    if (!(await takeRateLimit("checkin", identity.userId, 20, 60000)).allowed)
       throw new HttpError(429, "Please wait a minute before another check-in.");
-    return Response.json({ id: adaptiveRepository.checkin(identity, scores) });
+    return Response.json({
+      id: await adaptiveRepository.checkin(identity, scores),
+    });
   } catch (error) {
     return apiError(error);
   }

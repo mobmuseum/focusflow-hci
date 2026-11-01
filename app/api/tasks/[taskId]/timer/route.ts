@@ -20,7 +20,7 @@ async function identityFor(context: Context) {
     .string()
     .uuid()
     .parse((await context.params).taskId);
-  if (!taskRepository.get(identity.userId, taskId))
+  if (!(await taskRepository.get(identity.userId, taskId)))
     throw new HttpError(404, "Task not found.");
   return { ...identity, taskId };
 }
@@ -28,7 +28,7 @@ export async function GET(_request: Request, context: Context) {
   try {
     const identity = await identityFor(context);
     return Response.json(
-      { timer: readTaskTimer(identity.userId), serverNow: Date.now() },
+      { timer: await readTaskTimer(identity.userId), serverNow: Date.now() },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -41,7 +41,7 @@ export async function PATCH(request: Request, context: Context) {
     const identity = await identityFor(context);
     const input = timerActionSchema.parse(await readJson(request, 1024));
     return Response.json({
-      timer: changeTaskTimer(identity.userId, identity.taskId, input),
+      timer: await changeTaskTimer(identity.userId, identity.taskId, input),
       serverNow: Date.now(),
     });
   } catch (error) {

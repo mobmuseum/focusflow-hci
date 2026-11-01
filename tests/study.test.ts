@@ -14,9 +14,11 @@ import {
 import { isResearcher } from "@/lib/server/study-access";
 import type { Identity } from "@/lib/models";
 let identity: Identity;
-beforeEach(() => {
-  identity = repository.identity(createUser("Participant", null, null))!;
-  database().prepare("DELETE FROM study_config").run();
+beforeEach(async () => {
+  identity = (await repository.identity(
+    await createUser("Participant", null, null),
+  ))!;
+  await database().prepare("DELETE FROM study_config").run();
 });
 export const configuredStudy = {
   title: "Test study",
@@ -27,68 +29,90 @@ export const configuredStudy = {
   withdrawalAction: "delete" as const,
   enrollmentOpen: true,
 };
-it("does not open incomplete consent and records versioned consent without assigning a condition", () => {
+it("does not open incomplete consent and records versioned consent without assigning a condition", async () => {
   expect(consentReady(studyConfigSchema.parse({}))).toBe(false);
-  expect(() =>
-    studyRepository.saveConfig(identity.userId, { enrollmentOpen: true }, 0),
-  ).toThrow("Complete the consent");
-  const config = studyRepository.saveConfig(
+  await expect(
+    async () =>
+      await studyRepository.saveConfig(
+        identity.userId,
+        { enrollmentOpen: true },
+        0,
+      ),
+  ).rejects.toThrow("Complete the consent");
+  const config = await studyRepository.saveConfig(
     identity.userId,
     configuredStudy,
     0,
   );
-  expect(() => studyRepository.consent(identity, 0)).toThrow("changed");
-  studyRepository.consent(identity, config.version);
-  expect(studyRepository.enrollment(identity.participant.id)).toMatchObject({
+  await expect(
+    async () => await studyRepository.consent(identity, 0),
+  ).rejects.toThrow("changed");
+  await studyRepository.consent(identity, config.version);
+  expect(
+    await studyRepository.enrollment(identity.participant.id),
+  ).toMatchObject({
     consentVersion: 1,
     assignedCondition: null,
     withdrawnAt: null,
   });
 });
-it("keeps each participant in one researcher-assigned condition and locks concurrent sessions", () => {
-  studyRepository.saveConfig(identity.userId, configuredStudy, 0);
-  studyRepository.consent(identity, 1);
-  studyRepository.assign(identity.userId, identity.participant.id, "baseline");
-  expect(() =>
-    studyRepository.assign(
-      identity.userId,
-      identity.participant.id,
-      "focusflow",
-    ),
-  ).toThrow("already has a condition");
-  const task = taskRepository.create(identity.userId, {
+it("keeps each participant in one researcher-assigned condition and locks concurrent sessions", async () => {
+  await studyRepository.saveConfig(identity.userId, configuredStudy, 0);
+  await studyRepository.consent(identity, 1);
+  await studyRepository.assign(
+    identity.userId,
+    identity.participant.id,
+    "baseline",
+  );
+  await expect(
+    async () =>
+      await studyRepository.assign(
+        identity.userId,
+        identity.participant.id,
+        "focusflow",
+      ),
+  ).rejects.toThrow("already has a condition");
+  const task = await taskRepository.create(identity.userId, {
     title: "Task",
     source: "manual",
     steps: [{ text: "Read the brief", estMinutes: 5 }],
   });
-  const session = studyRepository.start(identity, {
+  const session = await studyRepository.start(identity, {
     docId: null,
     taskId: task.id,
   });
   expect(session.condition).toBe("baseline");
-  studyRepository.assign(identity.userId, identity.participant.id, "baseline");
+  await studyRepository.assign(
+    identity.userId,
+    identity.participant.id,
+    "baseline",
+  );
   expect(
-    studyRepository.session(identity.participant.id, session.id)!.endedAt,
+    (await studyRepository.session(identity.participant.id, session.id))!
+      .endedAt,
   ).toBeNull();
-  expect(() =>
-    studyRepository.start(identity, { docId: null, taskId: task.id }),
-  ).toThrow("existing session");
-  expect(() =>
-    studyRepository.saveConfig(identity.userId, configuredStudy, 1),
-  ).toThrow("Finish active");
-  expect(() =>
-    studyRepository.finish(
-      repository.identity(createUser("Other", null, null))!,
-      session.id,
-    ),
-  ).toThrow();
-  expect(studyRepository.finish(identity, session.id).status).toBe(
+  await expect(
+    async () =>
+      await studyRepository.start(identity, { docId: null, taskId: task.id }),
+  ).rejects.toThrow("existing session");
+  await expect(
+    async () =>
+      await studyRepository.saveConfig(identity.userId, configuredStudy, 1),
+  ).rejects.toThrow("Finish active");
+  await expect(
+    async () =>
+      await studyRepository.finish(
+        (await repository.identity(await createUser("Other", null, null)))!,
+        session.id,
+      ),
+  ).rejects.toThrow();
+  expect((await studyRepository.finish(identity, session.id)).status).toBe(
     "assessment",
   );
-  expect(studyRepository.finish(identity, session.id).status).toBe(
+  expect((await studyRepository.finish(identity, session.id)).status).toBe(
     "assessment",
   );
-  studyRepository.saveTlx(identity, session.id, {
+  await studyRepository.saveTlx(identity, session.id, {
     mentalDemand: 0,
     physicalDemand: 0,
     temporalDemand: 0,
@@ -97,12 +121,13 @@ it("keeps each participant in one researcher-assigned condition and locks concur
     frustration: 0,
   });
   expect(
-    studyRepository.session(identity.participant.id, session.id)!.status,
+    (await studyRepository.session(identity.participant.id, session.id))!
+      .status,
   ).toBe("completed");
 });
-it("grants no researcher role from registration and prevents spreadsheet formulas in exports", () => {
-  expect(isResearcher(identity.userId)).toBe(false);
-  expect(repository.identity(identity.userId)!.researcher).toBe(false);
+it("grants no researcher role from registration and prevents spreadsheet formulas in exports", async () => {
+  expect(await isResearcher(identity.userId)).toBe(false);
+  expect((await repository.identity(identity.userId))!.researcher).toBe(false);
   const csv = csvRows([
     ["id", "value"],
     ["safe", ' \t=HYPERLINK("evil")'],
@@ -125,26 +150,31 @@ it("keeps all six Raw TLX ratings, including performance where failure increases
   expect(tlxSchema.safeParse({ ...ratings, effort: 101 }).success).toBe(false);
   expect(tlxSchema.safeParse({ ...ratings, effort: 1 }).success).toBe(false);
 });
-it("closes interrupted sessions as incomplete without completing personal steps", () => {
-  studyRepository.saveConfig(identity.userId, configuredStudy, 0);
-  studyRepository.consent(identity, 1);
-  studyRepository.assign(identity.userId, identity.participant.id, "focusflow");
-  const task = taskRepository.create(identity.userId, {
+it("closes interrupted sessions as incomplete without completing personal steps", async () => {
+  await studyRepository.saveConfig(identity.userId, configuredStudy, 0);
+  await studyRepository.consent(identity, 1);
+  await studyRepository.assign(
+    identity.userId,
+    identity.participant.id,
+    "focusflow",
+  );
+  const task = await taskRepository.create(identity.userId, {
     title: "Task",
     source: "manual",
     steps: [{ text: "Read", estMinutes: 5 }],
   });
-  const session = studyRepository.start(identity, {
+  const session = await studyRepository.start(identity, {
     docId: null,
     taskId: task.id,
   });
-  studyRepository.abandon(identity, session.id);
-  expect(studyRepository.current(identity.participant.id)).toBeNull();
+  await studyRepository.abandon(identity, session.id);
+  expect(await studyRepository.current(identity.participant.id)).toBeNull();
   expect(
-    studyRepository.session(identity.participant.id, session.id)!.status,
+    (await studyRepository.session(identity.participant.id, session.id))!
+      .status,
   ).toBe("abandoned");
   expect(
-    taskRepository.get(identity.userId, task.id)!.steps[0]!.completed,
+    (await taskRepository.get(identity.userId, task.id))!.steps[0]!.completed,
   ).toBe(false);
-  studyRepository.saveConfig(identity.userId, configuredStudy, 1);
+  await studyRepository.saveConfig(identity.userId, configuredStudy, 1);
 });

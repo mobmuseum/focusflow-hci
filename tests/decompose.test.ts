@@ -39,13 +39,13 @@ function request(
     body: JSON.stringify({ brief }),
   });
 }
-beforeEach(() => {
+beforeEach(async () => {
   provider.mockReset().mockImplementation(async () => providerResponse());
   vi.stubGlobal("fetch", provider);
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key");
   vi.stubEnv("GOOGLE_GENERATIVE_AI_MODEL", "");
   vi.mocked(requireIdentity).mockResolvedValue(
-    repository.identity(createUser("Planner", null, null))!,
+    (await repository.identity(await createUser("Planner", null, null)))!,
   );
 });
 afterEach(() => {
@@ -64,7 +64,9 @@ it("validates real Google structured output and caches it per user/model", async
   expect((await (await POST(request())).json()).cached).toBe(true);
   expect(provider).toHaveBeenCalledTimes(1);
   vi.mocked(requireIdentity).mockResolvedValue(
-    repository.identity(createUser("Another planner", null, null))!,
+    (await repository.identity(
+      await createUser("Another planner", null, null),
+    ))!,
   );
   expect((await (await POST(request())).json()).cached).toBe(false);
   expect(provider).toHaveBeenCalledTimes(2);

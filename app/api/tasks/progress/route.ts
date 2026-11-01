@@ -21,9 +21,12 @@ export async function GET(request: Request) {
     const timeZone = timeZoneSchema.parse(
       new URL(request.url).searchParams.get("timeZone") ?? "UTC",
     );
-    return Response.json(taskRepository.daily(identity.userId, timeZone), {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return Response.json(
+      await taskRepository.daily(identity.userId, timeZone),
+      {
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
   } catch (error) {
     return apiError(error);
   }
@@ -44,8 +47,10 @@ export async function PATCH(request: Request) {
       })
       .strict()
       .parse(await readJson(request, 1024));
-    taskRepository.goal(identity.userId, input.goal);
-    return Response.json(taskRepository.daily(identity.userId, input.timeZone));
+    await taskRepository.goal(identity.userId, input.goal);
+    return Response.json(
+      await taskRepository.daily(identity.userId, input.timeZone),
+    );
   } catch (error) {
     return apiError(error);
   }

@@ -6,24 +6,24 @@ import type { TelemetryEvent } from "@/lib/telemetry-schema";
 import { database } from "@/lib/server/db";
 
 export interface Repository {
-  identity(userId: string): Identity | null;
-  settings(userId: string): ReaderSettings;
-  saveSettings(userId: string, settings: ReaderSettings): void;
-  listDocuments(userId: string): DocumentSummary[];
-  document(userId: string, id: string): ReadingDocument | null;
-  saveDocument(userId: string, document: ReadingDocument): void;
+  identity(userId: string): Promise<Identity | null>;
+  settings(userId: string): Promise<ReaderSettings>;
+  saveSettings(userId: string, settings: ReaderSettings): Promise<void>;
+  listDocuments(userId: string): Promise<DocumentSummary[]>;
+  document(userId: string, id: string): Promise<ReadingDocument | null>;
+  saveDocument(userId: string, document: ReadingDocument): Promise<void>;
   ingest(
     participantId: string,
     condition: Condition,
     events: TelemetryEvent[],
-  ): void;
+  ): Promise<void>;
 }
 
 export const repository: Repository = {
-  identity(userId) {
-    const row = database()
+  async identity(userId) {
+    const row = await database()
       .prepare(
-        "SELECT u.id userId, u.display_name displayName, p.id participantId, p.condition, EXISTS(SELECT 1 FROM study_roles r WHERE r.user_id=u.id) researcher FROM users u JOIN participants p ON p.user_id = u.id WHERE u.id = ?",
+        'SELECT u.id "userId", u.display_name "displayName", p.id "participantId", p.condition, EXISTS(SELECT 1 FROM study_roles r WHERE r.user_id=u.id) researcher FROM users u JOIN participants p ON p.user_id = u.id WHERE u.id = ?',
       )
       .get(userId);
     return row
@@ -38,29 +38,30 @@ export const repository: Repository = {
         }
       : null;
   },
-  settings(userId) {
-    const row = database()
+  async settings(userId) {
+    const row = await database()
       .prepare("SELECT settings FROM users WHERE id = ?")
       .get(userId);
     return settingsSchema.parse(row ? JSON.parse(String(row.settings)) : {});
   },
-  saveSettings(userId, settings) {
-    database()
+  async saveSettings(userId, settings) {
+    await database()
       .prepare("UPDATE users SET settings = ? WHERE id = ?")
       .run(JSON.stringify(settingsSchema.parse(settings)), userId);
   },
-  listDocuments(userId) {
-    return database()
-      .prepare(
-        "SELECT id, title, format, character_count characterCount, page_count pageCount, created_at createdAt FROM documents WHERE user_id = ? ORDER BY created_at DESC",
-      )
-      .all(userId)
-      .map((row) => ({ ...row })) as unknown as DocumentSummary[];
+  async listDocuments(userId) {
+    return (
+      await database()
+        .prepare(
+          'SELECT id, title, format, character_count "characterCount", page_count "pageCount", created_at "createdAt" FROM documents WHERE user_id = ? ORDER BY created_at DESC',
+        )
+        .all(userId)
+    ).map((row) => ({ ...row })) as unknown as DocumentSummary[];
   },
-  document(userId, id) {
-    const row = database()
+  async document(userId, id) {
+    const row = await database()
       .prepare(
-        "SELECT id, title, format, paragraphs, character_count characterCount, page_count pageCount, created_at createdAt FROM documents WHERE id = ? AND user_id = ?",
+        'SELECT id, title, format, paragraphs, character_count "characterCount", page_count "pageCount", created_at "createdAt" FROM documents WHERE id = ? AND user_id = ?',
       )
       .get(id, userId);
     return row
@@ -70,8 +71,8 @@ export const repository: Repository = {
         } as unknown as ReadingDocument)
       : null;
   },
-  saveDocument(userId, doc) {
-    database()
+  async saveDocument(userId, doc) {
+    await database()
       .prepare(
         "INSERT INTO documents (id,user_id,title,format,paragraphs,character_count,page_count,created_at) VALUES (?,?,?,?,?,?,?,?)",
       )
@@ -86,16 +87,15 @@ export const repository: Repository = {
         doc.createdAt,
       );
   },
-  ingest(participantId, condition, events) {
+  async ingest(participantId, condition, events) {
     const db = database();
-    db.exec("BEGIN IMMEDIATE");
-    try {
+    await db.transaction(async () => {
       const statement = db.prepare(
-        "INSERT OR IGNORE INTO events (id,participant_id,session_id,condition,type,payload,timestamp,received_at) VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO events (id,participant_id,session_id,condition,type,payload,timestamp,received_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
       );
       for (const event of events) {
         if (!event.studySessionId) continue;
-        const session = db
+        const session = await db
           .prepare(
             "SELECT s.id,s.started_at,s.ended_at,ss.condition FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN study_enrollments e ON e.participant_id=s.participant_id WHERE s.id=? AND s.participant_id=? AND e.withdrawn_at IS NULL AND e.expires_at>? AND ss.expires_at>?",
           )
@@ -113,7 +113,7 @@ export const repository: Repository = {
           at > Date.parse(String(session.ended_at)) + 1000
         )
           continue;
-        statement.run(
+        await statement.run(
           event.id,
           participantId,
           String(session.id),
@@ -124,10 +124,6 @@ export const repository: Repository = {
           new Date().toISOString(),
         );
       }
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   },
 };

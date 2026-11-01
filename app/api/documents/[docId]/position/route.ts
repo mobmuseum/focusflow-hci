@@ -17,7 +17,7 @@ export async function PATCH(
     assertSameOrigin(request);
     const identity = await requireIdentity();
     const { docId } = await params;
-    const document = repository.document(identity.userId, docId);
+    const document = await repository.document(identity.userId, docId);
     if (!document) throw new HttpError(404, "Document not found.");
     const input = z
       .object({
@@ -29,7 +29,7 @@ export async function PATCH(
       })
       .strict()
       .parse(await readJson(request, 1024));
-    saveReaderPosition(identity.userId, docId, input.paragraphIndex);
+    await saveReaderPosition(identity.userId, docId, input.paragraphIndex);
     return Response.json({ ok: true });
   } catch (error) {
     return apiError(error);

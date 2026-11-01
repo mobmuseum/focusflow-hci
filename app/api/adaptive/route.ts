@@ -18,7 +18,7 @@ export async function GET() {
         "Adaptive aids are disabled for this condition.",
       );
     return Response.json(
-      { preferences: adaptiveRepository.preferences(identity.userId) },
+      { preferences: await adaptiveRepository.preferences(identity.userId) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -37,7 +37,7 @@ export async function PATCH(request: Request) {
     const preferences = adaptivePreferencesSchema.parse(
       await readJson(request, 2048),
     );
-    adaptiveRepository.savePreferences(identity.userId, preferences);
+    await adaptiveRepository.savePreferences(identity.userId, preferences);
     return Response.json({ preferences });
   } catch (error) {
     return apiError(error);

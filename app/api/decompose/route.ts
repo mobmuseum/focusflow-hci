@@ -18,7 +18,7 @@ import {
 } from "@/lib/server/http";
 import { takeRateLimit } from "@/lib/server/rate-limit";
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 const inputSchema = z
   .object({ brief: z.string().trim().min(10).max(16000) })
   .strict();
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     if (!conditionPolicy(identity.participant.condition).decompose)
       throw new HttpError(403, "AI task aids are disabled for this condition.");
     const { brief } = inputSchema.parse(await readJson(request, 100000));
-    const rate = takeRateLimit("decompose", identity.userId, 5, 60000);
+    const rate = await takeRateLimit("decompose", identity.userId, 5, 60000);
     if (!rate.allowed)
       return Response.json(
         { error: "Please wait a minute before generating another plan." },
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
       )
       .digest("hex");
     const db = database();
-    const cached = db
+    const cached = await db
       .prepare(
         "SELECT result FROM task_generation_cache WHERE user_id = ? AND input_hash = ? AND expires_at > ?",
       )
@@ -76,12 +76,19 @@ export async function POST(request: Request) {
       if (result.finishReason !== "stop") throw new Error("Incomplete plan");
       const plan = generatedPlanSchema.parse(result.object);
       if (request.signal.aborted) throw new Error("Cancelled");
-      db.prepare("DELETE FROM task_generation_cache WHERE expires_at <= ?").run(
-        Date.now(),
-      );
-      db.prepare(
-        "INSERT INTO task_generation_cache (user_id,input_hash,result,expires_at) VALUES (?,?,?,?) ON CONFLICT(user_id,input_hash) DO UPDATE SET result=excluded.result, expires_at=excluded.expires_at",
-      ).run(identity.userId, hash, JSON.stringify(plan), Date.now() + 86400000);
+      await db
+        .prepare("DELETE FROM task_generation_cache WHERE expires_at <= ?")
+        .run(Date.now());
+      await db
+        .prepare(
+          "INSERT INTO task_generation_cache (user_id,input_hash,result,expires_at) VALUES (?,?,?,?) ON CONFLICT(user_id,input_hash) DO UPDATE SET result=excluded.result, expires_at=excluded.expires_at",
+        )
+        .run(
+          identity.userId,
+          hash,
+          JSON.stringify(plan),
+          Date.now() + 86400000,
+        );
       return Response.json({ plan, cached: false }, { headers });
     } catch (error) {
       throw safeGenerationError(error);

@@ -8,8 +8,8 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const identity = await requireIdentity();
     const input = consentInputSchema.parse(await readJson(request, 1024));
-    studyRepository.consent(identity, input.version);
-    return Response.json(studyRepository.status(identity));
+    await studyRepository.consent(identity, input.version);
+    return Response.json(await studyRepository.status(identity));
   } catch (error) {
     return apiError(error);
   }
@@ -29,8 +29,8 @@ export async function DELETE(request: Request) {
         { error: "Confirm withdrawal before continuing." },
         { status: 400 },
       );
-    studyRepository.withdraw(identity);
-    return Response.json(studyRepository.status(identity));
+    await studyRepository.withdraw(identity);
+    return Response.json(await studyRepository.status(identity));
   } catch (error) {
     return apiError(error);
   }

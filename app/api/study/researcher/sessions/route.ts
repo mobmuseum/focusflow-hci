@@ -18,16 +18,16 @@ export async function POST(request: Request) {
       .object({ sessionId: z.string().uuid(), action: z.literal("abandon") })
       .strict()
       .parse(await readJson(request, 1024));
-    const row = database()
+    const row = await database()
       .prepare(
         "SELECT p.user_id FROM sessions s JOIN participants p ON p.id=s.participant_id JOIN study_sessions ss ON ss.session_id=s.id WHERE s.id=?",
       )
       .get(input.sessionId);
     if (!row) throw new HttpError(404, "Study session not found.");
-    const identity = repository.identity(String(row.user_id));
+    const identity = await repository.identity(String(row.user_id));
     if (!identity) throw new HttpError(404, "Participant not found.");
-    studyRepository.abandon(identity, input.sessionId);
-    studyAudit(researcher.userId, "session_abandoned", input.sessionId);
+    await studyRepository.abandon(identity, input.sessionId);
+    await studyAudit(researcher.userId, "session_abandoned", input.sessionId);
     return Response.json({ saved: true });
   } catch (error) {
     return apiError(error);

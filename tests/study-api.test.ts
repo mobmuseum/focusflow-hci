@@ -21,9 +21,9 @@ function request(path: string, body: unknown, method = "POST") {
     body: JSON.stringify(body),
   });
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.mocked(requireIdentity).mockResolvedValue(
-    repository.identity(createUser("Participant", null, null))!,
+    (await repository.identity(await createUser("Participant", null, null)))!,
   );
 });
 it("denies researcher configuration and assignment to participants, regardless of body flags", async () => {
@@ -45,7 +45,7 @@ it("requires explicit consent and a server-side researcher role", async () => {
     (await consent(request("consent", { version: 0, agreed: false }))).status,
   ).toBe(400);
   const identity = await requireIdentity();
-  database()
+  await database()
     .prepare("INSERT INTO study_roles(user_id,granted_at) VALUES (?,?)")
     .run(identity.userId, new Date().toISOString());
   const status = await (await GET()).json();

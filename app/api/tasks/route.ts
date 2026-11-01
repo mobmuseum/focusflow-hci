@@ -14,7 +14,7 @@ export async function GET() {
   try {
     const identity = await requireIdentity();
     return Response.json(
-      { tasks: taskRepository.list(identity.userId) },
+      { tasks: await taskRepository.list(identity.userId) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -31,13 +31,15 @@ export async function POST(request: Request) {
       !conditionPolicy(identity.participant.condition).decompose
     )
       throw new HttpError(403, "AI task aids are disabled for this condition.");
-    if (!takeRateLimit("tasks:create", identity.userId, 20, 60000).allowed)
+    if (
+      !(await takeRateLimit("tasks:create", identity.userId, 20, 60000)).allowed
+    )
       throw new HttpError(
         429,
         "Please wait a moment before creating another task.",
       );
     return Response.json(
-      { task: taskRepository.create(identity.userId, input) },
+      { task: await taskRepository.create(identity.userId, input) },
       { status: 201 },
     );
   } catch (error) {

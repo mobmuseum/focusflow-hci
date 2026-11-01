@@ -15,7 +15,7 @@ import {
 } from "@/lib/server/http";
 import { takeRateLimit } from "@/lib/server/rate-limit";
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 /** Assessment drafting is researcher-only and available for both study conditions. */
 export async function POST(
   request: Request,
@@ -33,7 +33,7 @@ export async function POST(
       .object({ version: z.number().int().nonnegative() })
       .strict()
       .parse(await readJson(request, 1024));
-    const quiz = quizRepository.review(id);
+    const quiz = await quizRepository.review(id);
     if (
       quiz.version !== input.version ||
       !["requested", "draft", "rejected"].includes(quiz.status)
@@ -43,9 +43,16 @@ export async function POST(
         "The quiz changed or is already frozen. Reload before generating.",
       );
     if (
-      !takeRateLimit("quiz_generate", identity.userId, 5, 60000).allowed ||
-      !takeRateLimit("quiz_generate_participant", quiz.participantId, 5, 60000)
-        .allowed
+      !(await takeRateLimit("quiz_generate", identity.userId, 5, 60000))
+        .allowed ||
+      !(
+        await takeRateLimit(
+          "quiz_generate_participant",
+          quiz.participantId,
+          5,
+          60000,
+        )
+      ).allowed
     )
       throw new HttpError(
         429,
@@ -53,11 +60,13 @@ export async function POST(
       );
     const config = geminiConfiguration("quiz");
     const draft = prepareQuizDraft(quiz.source);
-    database()
+    const claimed = await database()
       .prepare(
-        "UPDATE study_quizzes SET status='generating',version=version+1 WHERE id=? AND version=?",
+        "UPDATE study_quizzes SET status='generating',version=version+1 WHERE id=? AND version=? AND status IN ('requested','draft','rejected')",
       )
       .run(id, quiz.version);
+    if (claimed.changes !== 1)
+      throw new HttpError(409, "The quiz changed. Reload before generating.");
     claim = { id, version: quiz.version + 1, previous: quiz.status };
     try {
       const result = await generateObject({
@@ -79,18 +88,20 @@ export async function POST(
       if (result.finishReason !== "stop" || request.signal.aborted)
         throw new Error("Incomplete quiz");
       const content = draft.resolve(result.object);
-      const current = quizRepository.review(id); // Consent/expiry are rechecked after the external call.
+      const current = await quizRepository.review(id); // Consent/expiry are rechecked after the external call.
       if (current.version !== claim.version || current.status !== "generating")
         throw new HttpError(409, "The request changed while generating.");
-      database()
+      const saved = await database()
         .prepare(
           "UPDATE study_quizzes SET content=?,status='draft',version=version+1 WHERE id=? AND version=?",
         )
         .run(JSON.stringify(content), id, claim.version);
-      studyAudit(identity.userId, "quiz_generated", id);
+      if (saved.changes !== 1)
+        throw new HttpError(409, "The request changed while generating.");
+      await studyAudit(identity.userId, "quiz_generated", id);
       claim = null;
       return Response.json(
-        { quiz: quizRepository.review(id) },
+        { quiz: await quizRepository.review(id) },
         { headers: { "Cache-Control": "no-store" } },
       );
     } catch (error) {
@@ -101,7 +112,7 @@ export async function POST(
     return apiError(error);
   } finally {
     if (claim)
-      database()
+      await database()
         .prepare(
           "UPDATE study_quizzes SET status=? WHERE id=? AND version=? AND status='generating'",
         )

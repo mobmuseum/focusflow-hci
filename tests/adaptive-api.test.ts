@@ -24,9 +24,9 @@ function request(
     body: JSON.stringify(body),
   });
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.mocked(requireIdentity).mockResolvedValue(
-    repository.identity(createUser("Reader", null, null))!,
+    (await repository.identity(await createUser("Reader", null, null)))!,
   );
 });
 afterEach(() => {
@@ -56,7 +56,9 @@ it("persists only validated preferences for the signed-in user and rejects cross
       .status,
   ).toBe(403);
   vi.mocked(requireIdentity).mockResolvedValue(
-    repository.identity(createUser("Another reader", null, null))!,
+    (await repository.identity(
+      await createUser("Another reader", null, null),
+    ))!,
   );
   expect((await (await GET()).json()).preferences.mode).toBe("manual");
 });

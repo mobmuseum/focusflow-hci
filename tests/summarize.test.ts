@@ -37,12 +37,14 @@ function request(value: unknown = anchor) {
     body: JSON.stringify(value),
   });
 }
-beforeEach(() => {
+beforeEach(async () => {
   provider.mockReset().mockImplementation(async () => providerResponse());
   vi.stubGlobal("fetch", provider);
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key");
   vi.stubEnv("GOOGLE_GENERATIVE_AI_MODEL", "");
-  const identity = repository.identity(createUser("Reader", null, null))!;
+  const identity = (await repository.identity(
+    await createUser("Reader", null, null),
+  ))!;
   vi.mocked(requireIdentity).mockResolvedValue(identity);
   const document = createDocument({
     text: "A first idea about memory. An observation about effort.\n\nUnseen material must stay out.",
@@ -50,7 +52,7 @@ beforeEach(() => {
     format: "paste",
     pageCount: 1,
   });
-  repository.saveDocument(identity.userId, document);
+  await repository.saveDocument(identity.userId, document);
   anchor = {
     docId: document.id,
     paragraphIndex: 0,
@@ -78,9 +80,9 @@ it("generates validated takeaways from owned prior content, caches by model and 
   expect((await (await POST(request())).json()).cached).toBe(false);
   vi.stubEnv("GOOGLE_GENERATIVE_AI_MODEL", "another-model");
   expect((await (await POST(request())).json()).cached).toBe(false);
-  const row = database()
+  const row = (await database()
     .prepare("SELECT content FROM summaries WHERE user_id=? LIMIT 1")
-    .get((await requireIdentity()).userId)!;
+    .get((await requireIdentity()).userId))!;
   expect(JSON.parse(String(row.content))).toEqual(summary);
 });
 it("rejects baseline, foreign documents and invalid positions before calling Google", async () => {
@@ -91,7 +93,7 @@ it("rejects baseline, foreign documents and invalid positions before calling Goo
   });
   expect((await POST(request())).status).toBe(403);
   vi.mocked(requireIdentity).mockResolvedValue(
-    repository.identity(createUser("Other", null, null))!,
+    (await repository.identity(await createUser("Other", null, null)))!,
   );
   expect((await POST(request())).status).toBe(404);
   vi.mocked(requireIdentity).mockResolvedValue(identity);

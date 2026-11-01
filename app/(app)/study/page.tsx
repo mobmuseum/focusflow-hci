@@ -25,8 +25,8 @@ export default async function StudyPage() {
         </Link>
       )}
       <ParticipantStudy
-        documents={repository.listDocuments(identity.userId)}
-        tasks={taskRepository.list(identity.userId)}
+        documents={await repository.listDocuments(identity.userId)}
+        tasks={await taskRepository.list(identity.userId)}
       />
     </main>
   );

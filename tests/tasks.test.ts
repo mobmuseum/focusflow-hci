@@ -12,10 +12,10 @@ import {
 let owner: string;
 let other: string;
 let task: StudyTask;
-beforeEach(() => {
-  owner = createUser("Owner", null, null);
-  other = createUser("Other", null, null);
-  task = taskRepository.create(owner, {
+beforeEach(async () => {
+  owner = await createUser("Owner", null, null);
+  other = await createUser("Other", null, null);
+  task = await taskRepository.create(owner, {
     title: "Assignment",
     source: "manual",
     steps: [
@@ -24,66 +24,70 @@ beforeEach(() => {
     ],
   });
 });
-it("owns every task and rejects foreign steps and stale edits", () => {
-  expect(taskRepository.get(other, task.id)).toBeNull();
-  expect(taskRepository.list(other)).toEqual([]);
-  expect(() =>
-    taskRepository.mutate(other, task.id, {
-      action: "rename",
-      title: "Stolen",
-      version: 0,
-      timeZone: "UTC",
-    }),
-  ).toThrow("Task not found");
-  const foreign = taskRepository.create(other, {
+it("owns every task and rejects foreign steps and stale edits", async () => {
+  expect(await taskRepository.get(other, task.id)).toBeNull();
+  expect(await taskRepository.list(other)).toEqual([]);
+  await expect(
+    async () =>
+      await taskRepository.mutate(other, task.id, {
+        action: "rename",
+        title: "Stolen",
+        version: 0,
+        timeZone: "UTC",
+      }),
+  ).rejects.toThrow("Task not found");
+  const foreign = await taskRepository.create(other, {
     title: "Private",
     source: "manual",
     steps: [{ text: "Private step", estMinutes: 5 }],
   });
-  expect(() =>
-    taskRepository.mutate(owner, task.id, {
-      action: "edit",
-      stepId: foreign.steps[0]!.id,
-      text: "Changed",
-      estMinutes: 5,
-      version: 0,
-      timeZone: "UTC",
-    }),
-  ).toThrow("Step not found");
-  taskRepository.mutate(owner, task.id, {
+  await expect(
+    async () =>
+      await taskRepository.mutate(owner, task.id, {
+        action: "edit",
+        stepId: foreign.steps[0]!.id,
+        text: "Changed",
+        estMinutes: 5,
+        version: 0,
+        timeZone: "UTC",
+      }),
+  ).rejects.toThrow("Step not found");
+  await taskRepository.mutate(owner, task.id, {
     action: "rename",
     title: "Renamed",
     version: 0,
     timeZone: "UTC",
   });
-  expect(() =>
-    taskRepository.mutate(owner, task.id, {
-      action: "rename",
-      title: "Old tab",
-      version: 0,
-      timeZone: "UTC",
-    }),
-  ).toThrow("another tab");
-  expect(taskRepository.get(owner, task.id)?.title).toBe("Renamed");
+  await expect(
+    async () =>
+      await taskRepository.mutate(owner, task.id, {
+        action: "rename",
+        title: "Old tab",
+        version: 0,
+        timeZone: "UTC",
+      }),
+  ).rejects.toThrow("another tab");
+  expect((await taskRepository.get(owner, task.id))?.title).toBe("Renamed");
 });
-it("reorders exact step sets and preserves edits/completions", () => {
+it("reorders exact step sets and preserves edits/completions", async () => {
   const ids = task.steps.map((step) => step.id);
-  expect(() =>
-    taskRepository.mutate(owner, task.id, {
-      action: "reorder",
-      stepIds: [ids[0]!, ids[0]!],
-      version: 0,
-      timeZone: "UTC",
-    }),
-  ).toThrow("match this plan");
-  task = taskRepository.mutate(owner, task.id, {
+  await expect(
+    async () =>
+      await taskRepository.mutate(owner, task.id, {
+        action: "reorder",
+        stepIds: [ids[0]!, ids[0]!],
+        version: 0,
+        timeZone: "UTC",
+      }),
+  ).rejects.toThrow("match this plan");
+  task = await taskRepository.mutate(owner, task.id, {
     action: "reorder",
     stepIds: [...ids].reverse(),
     version: 0,
     timeZone: "UTC",
   });
   expect(task.steps.map((step) => step.id)).toEqual([...ids].reverse());
-  task = taskRepository.mutate(owner, task.id, {
+  task = await taskRepository.mutate(owner, task.id, {
     action: "complete",
     stepId: ids[0]!,
     completed: true,
@@ -95,7 +99,7 @@ it("reorders exact step sets and preserves edits/completions", () => {
     total: 2,
     fraction: 0.5,
   });
-  task = taskRepository.mutate(owner, task.id, {
+  task = await taskRepository.mutate(owner, task.id, {
     action: "edit",
     stepId: ids[0]!,
     text: "Edited",
@@ -109,29 +113,33 @@ it("reorders exact step sets and preserves edits/completions", () => {
     estMinutes: 10,
   });
 });
-it("counts unique completed steps per local day and supports undo and persistent goals", () => {
+it("counts unique completed steps per local day and supports undo and persistent goals", async () => {
   vi.useFakeTimers();
   try {
     vi.setSystemTime(new Date("2026-10-24T22:30:00Z"));
     for (const completed of [true, true, false, true])
-      task = taskRepository.mutate(owner, task.id, {
+      task = await taskRepository.mutate(owner, task.id, {
         action: "complete",
         stepId: task.steps[0]!.id,
         completed,
         version: task.version,
         timeZone: "Asia/Karachi",
       });
-    expect(taskRepository.daily(owner, "Asia/Karachi")).toMatchObject({
+    expect(await taskRepository.daily(owner, "Asia/Karachi")).toMatchObject({
       day: "2026-10-25",
       completed: 1,
       goal: 5,
     });
-    expect(taskRepository.daily(owner, "UTC").completed).toBe(0);
-    taskRepository.goal(owner, 7);
-    expect(taskRepository.daily(owner, "Asia/Karachi").goal).toBe(7);
-    expect(taskRepository.daily(other, "Asia/Karachi").completed).toBe(0);
+    expect((await taskRepository.daily(owner, "UTC")).completed).toBe(0);
+    await taskRepository.goal(owner, 7);
+    expect((await taskRepository.daily(owner, "Asia/Karachi")).goal).toBe(7);
+    expect((await taskRepository.daily(other, "Asia/Karachi")).completed).toBe(
+      0,
+    );
     vi.setSystemTime(new Date("2026-10-25T22:30:00Z"));
-    expect(taskRepository.daily(owner, "Asia/Karachi").completed).toBe(0);
+    expect((await taskRepository.daily(owner, "Asia/Karachi")).completed).toBe(
+      0,
+    );
   } finally {
     vi.useRealTimers();
   }

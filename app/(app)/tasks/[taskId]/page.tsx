@@ -8,7 +8,7 @@ export default async function TaskPage({
   params: Promise<{ taskId: string }>;
 }) {
   const identity = await requirePageIdentity();
-  const task = taskRepository.get(identity.userId, (await params).taskId);
+  const task = await taskRepository.get(identity.userId, (await params).taskId);
   if (!task) notFound();
   return <TaskWorkspace initialTask={task} />;
 }

@@ -1,6 +1,6 @@
 import "server-only";
 import { database } from "@/lib/server/db";
-export function takeRateLimit(
+export async function takeRateLimit(
   bucket: string,
   key: string,
   limit: number,
@@ -8,17 +8,15 @@ export function takeRateLimit(
   now = Date.now(),
 ) {
   const db = database();
-  db.prepare(
-    `INSERT INTO rate_limits (bucket,key,window_start,count) VALUES (?,?,?,1)
-    ON CONFLICT(bucket,key) DO UPDATE SET
-      count = CASE WHEN window_start <= ? THEN 1 ELSE count + 1 END,
-      window_start = CASE WHEN window_start <= ? THEN excluded.window_start ELSE window_start END`,
-  ).run(bucket, key, now, now - windowMs, now - windowMs);
-  const row = db
+  const row = await db
     .prepare(
-      "SELECT count, window_start FROM rate_limits WHERE bucket = ? AND key = ?",
+      `INSERT INTO rate_limits (bucket,key,window_start,count) VALUES (?,?,?,1)
+    ON CONFLICT(bucket,key) DO UPDATE SET
+      count = CASE WHEN rate_limits.window_start <= ? THEN 1 ELSE rate_limits.count + 1 END,
+      window_start = CASE WHEN rate_limits.window_start <= ? THEN excluded.window_start ELSE rate_limits.window_start END
+    RETURNING count, window_start`,
     )
-    .get(bucket, key);
+    .get(bucket, key, now, now - windowMs, now - windowMs);
   return {
     allowed: Number(row?.count) <= limit,
     retryAfter: Math.max(

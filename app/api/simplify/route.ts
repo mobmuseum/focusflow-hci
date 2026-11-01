@@ -22,7 +22,7 @@ import {
   simplifyHash,
 } from "@/lib/server/simplify-cache";
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
@@ -33,12 +33,12 @@ export async function POST(request: Request) {
         "AI reading aids are disabled for this condition.",
       );
     const input = simplifyInputSchema.parse(await readJson(request, 100000));
-    const document = repository.document(identity.userId, input.docId);
+    const document = await repository.document(identity.userId, input.docId);
     if (!document) throw new HttpError(404, "Document not found.");
     const excerpt = verifiedExcerpt(document.paragraphs, input.selection);
     if (!excerpt)
       throw new HttpError(400, "Choose a passage from this document.");
-    const rate = takeRateLimit("simplify", identity.userId, 10, 60000);
+    const rate = await takeRateLimit("simplify", identity.userId, 10, 60000);
     if (!rate.allowed)
       return Response.json(
         {
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       excerpt.context,
       `google:${model}`,
     );
-    const cached = cachedSimplification(identity.userId, hash);
+    const cached = await cachedSimplification(identity.userId, hash);
     const headers = {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store",
@@ -123,7 +123,7 @@ export async function POST(request: Request) {
             throw new Error("Incomplete model response");
           const validated = simplifyOutputSchema.parse(text);
           if (!abort.signal.aborted && !request.signal.aborted)
-            cacheSimplification(identity.userId, hash, validated);
+            await cacheSimplification(identity.userId, hash, validated);
           controller.close();
         } catch {
           controller.error(

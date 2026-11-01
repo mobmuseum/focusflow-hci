@@ -2,14 +2,16 @@
 
 ## Accepted implementation decisions (24 October 2026)
 
+- Deployment update (2 November 2026): use Vercel for hosting and Supabase Postgres for durable hosted storage, as requested by the user. `DATABASE_URL` selects the server-only asynchronous Postgres adapter; local development and browser tests retain SQLite. Keep the existing FocusFlow account/session system and application ownership checks. Supabase Auth is not part of this change. The Postgres migration enables RLS and revokes browser-role access; the server uses the private database connection. On Vercel, missing database configuration fails closed instead of writing ephemeral SQLite. See `docs/DEPLOYMENT.md` for setup and verification.
+
 - Phases 0–4 and Phase 5 engineering hardening are implemented. A real assistive-technology/target-device review, the 3–5-student pilot and final freeze remain pending. Use `docs/PHASE_4_5_REVIEW.md` for the combined review. Validate and commit each implementation step.
-- Use SQLite for local development, with Node's built-in `node:sqlite` and a repository interface. No Supabase credentials or external database are required. All queries must enforce user ownership; SQLite has no row-level security.
+- Use SQLite for local development, with Node's built-in `node:sqlite` and a repository interface. Local development requires no external database; hosted deployments use the Supabase adapter described above. All queries must enforce user ownership; SQLite has no row-level security.
 - Local accounts use salted scrypt password hashes and opaque, hashed, expiring session tokens in HttpOnly cookies. Device-only accounts are also available.
 - Participant conditions, privacy-safe telemetry, and accessibility are foundational, even though later phases below describe their broader study workflows.
 - Add `/settings` for reading preferences. Baseline disables all reading scaffolds through `lib/condition.ts`, including server-side AI access.
 - Stitch exports are in `frontend/stitch_focusflow_adhd_study_app/stitch_focusflow_adhd_study_app/`. Use warm cream, accessible indigo `#3250D3`, dark teal, 8px controls and 16px cards; dark and high-contrast themes get semantic equivalents. Do not blur text or reduce its contrast below AA. Do not add decorative pulsing.
 - Self-host Atkinson Hyperlegible Next and OpenDyslexic with their licenses. Omit unsupported approval, verification, and efficacy claims from the mockups.
-- Local SQLite needs a persistent writable filesystem. Deployment to Vercel requires a future storage adapter; hosting changes are outside this session.
+- Local SQLite needs a persistent writable filesystem. Vercel deployments use Supabase Postgres with a transaction pooler, verified TLS and prepared statements disabled. Async transactions preserve task/timer revisions and study boundaries across instances. A daily authenticated Vercel cron runs study-retention cleanup.
 - Follow-up provider decision: use Google AI Studio's Gemini API through `@ai-sdk/google` and the existing Vercel AI SDK, replacing Claude. Default to the free-tier-eligible `gemini-3.5-flash-lite`; configure the model and server-only key in `.env.local`. Keep streaming, user-scoped caching, rate limits, condition checks, and telemetry privacy unchanged.
 - Phase 2 study decisions: baseline retains a plain editable task checklist but disables AI decomposition, rings, timers and focus mode. The daily ring measures unique completed steps toward a persisted user goal (default five), using the browser's local time zone.
 - Task drafts require review before saving; generated plans have 5–10 steps with 5–25-minute estimates. Manual edits allow 1–20 steps. Reuse `.txt`, `.md` and text-based PDF import, with a 16,000-character brief limit; DOCX/OCR and calendar scheduling remain outside this phase. Use explicit keyboard/touch reorder buttons in place of drag handles.
@@ -31,7 +33,7 @@ Built from the Feature Set PDF, the presentation and the four reference papers.
 - **Framework:** Next.js 15 (App Router) + TypeScript
 - **UI:** Tailwind CSS + shadcn/ui (accessible primitives), CSS variables for all typography and theme controls
 - **Client state:** Zustand (focus session, UI density level, reader settings)
-- **Database/Auth:** SQLite behind a typed repository, local account authentication, and explicit user ownership checks on every data access. See the accepted decisions above.
+- **Database/Auth:** Supabase Postgres for hosting, SQLite for local development, asynchronous typed repositories, FocusFlow account authentication, and explicit user ownership checks on every data access. See the accepted decisions above.
 - **AI:** Google AI Studio's Gemini API via the Vercel AI SDK. Streaming for text simplification; structured JSON output (validated with Zod) for the task decomposer and summary cards.
 - **Documents:** pdf.js (client-side PDF text extraction), plus paste-text and .txt/.md import
 - **Visuals:** hand-written SVG for rings and timer, Framer Motion for gentle transitions (respect prefers-reduced-motion)

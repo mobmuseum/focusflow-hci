@@ -24,29 +24,44 @@ const content = {
     sourceQuote: "Working memory holds information for a short time.",
   })),
 };
-beforeEach(() => {
-  identity = repository.identity(createUser("Quiz participant", null, null))!;
-  studyRepository.saveConfig(
+beforeEach(async () => {
+  identity = (await repository.identity(
+    await createUser("Quiz participant", null, null),
+  ))!;
+  await studyRepository.saveConfig(
     identity.userId,
     { ...courseStudyDraft, enrollmentOpen: true },
-    studyRepository.config().version,
+    (await studyRepository.config()).version,
   );
-  studyRepository.consent(identity, studyRepository.config().version);
-  studyRepository.assign(identity.userId, identity.participant.id, "baseline");
+  await studyRepository.consent(
+    identity,
+    (await studyRepository.config()).version,
+  );
+  await studyRepository.assign(
+    identity.userId,
+    identity.participant.id,
+    "baseline",
+  );
 });
-it("requires explicit owned submissions, exact source quotes and researcher approval in baseline too", () => {
+it("requires explicit owned submissions, exact source quotes and researcher approval in baseline too", async () => {
   const document = createDocument({
     title: "Personal reading",
     text: source,
     format: "paste",
     pageCount: 1,
   });
-  repository.saveDocument(identity.userId, document);
-  const request = quizRepository.request(identity, document.id);
-  expect(quizRepository.request(identity, document.id).id).toBe(request.id);
-  expect(() =>
-    studyRepository.start(identity, { docId: document.id, taskId: null }),
-  ).toThrow("researcher review");
+  await repository.saveDocument(identity.userId, document);
+  const request = await quizRepository.request(identity, document.id);
+  expect((await quizRepository.request(identity, document.id)).id).toBe(
+    request.id,
+  );
+  await expect(
+    async () =>
+      await studyRepository.start(identity, {
+        docId: document.id,
+        taskId: null,
+      }),
+  ).rejects.toThrow("researcher review");
   expect(() =>
     validateQuiz(
       {
@@ -58,29 +73,37 @@ it("requires explicit owned submissions, exact source quotes and researcher appr
       source,
     ),
   ).toThrow("source quote");
-  quizRepository.edit(identity.userId, request.id, 0, "approve", content);
-  expect(() =>
-    quizRepository.edit(identity.userId, request.id, 1, "save", content),
-  ).toThrow("frozen");
-  const session = studyRepository.start(identity, {
+  await quizRepository.edit(identity.userId, request.id, 0, "approve", content);
+  await expect(
+    async () =>
+      await quizRepository.edit(
+        identity.userId,
+        request.id,
+        1,
+        "save",
+        content,
+      ),
+  ).rejects.toThrow("frozen");
+  const session = await studyRepository.start(identity, {
     docId: document.id,
     taskId: null,
   });
-  expect(() => quizRepository.publicQuiz(identity, session.id)).toThrow(
-    "Finish",
-  );
-  studyRepository.finish(identity, session.id);
-  const quiz = quizRepository.publicQuiz(identity, session.id)!;
+  await expect(
+    async () => await quizRepository.publicQuiz(identity, session.id),
+  ).rejects.toThrow("Finish");
+  await studyRepository.finish(identity, session.id);
+  const quiz = (await quizRepository.publicQuiz(identity, session.id))!;
   expect(quiz.questions).toHaveLength(5);
   expect(JSON.stringify(quiz)).not.toContain("sourceQuote");
   expect(JSON.stringify(quiz)).not.toContain('"answer"');
   expect(
-    quizRepository.answer(identity, session.id, [0, 0, 1, 0, 0], false),
+    await quizRepository.answer(identity, session.id, [0, 0, 1, 0, 0], false),
   ).toBe(4);
-  expect(() =>
-    quizRepository.answer(identity, session.id, [0, 0, 0, 0, 0], false),
-  ).toThrow("another submission");
-  studyRepository.saveTlx(identity, session.id, {
+  await expect(
+    async () =>
+      await quizRepository.answer(identity, session.id, [0, 0, 0, 0, 0], false),
+  ).rejects.toThrow("another submission");
+  await studyRepository.saveTlx(identity, session.id, {
     mentalDemand: 5,
     physicalDemand: 0,
     temporalDemand: 10,
@@ -89,6 +112,7 @@ it("requires explicit owned submissions, exact source quotes and researcher appr
     frustration: 0,
   });
   expect(
-    studyRepository.session(identity.participant.id, session.id)!.status,
+    (await studyRepository.session(identity.participant.id, session.id))!
+      .status,
   ).toBe("completed");
 });

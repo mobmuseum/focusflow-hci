@@ -39,26 +39,29 @@ it("does not count hidden or idle time, and uses elapsed timestamps", () => {
   expect(hidden.focusMs).toBe(120000);
   expect(advancePacing(hidden, 671000, 661000, true).focusMs).toBe(130000);
 });
-it("validates light check-ins and saves them to the correct participant session", () => {
+it("validates light check-ins and saves them to the correct participant session", async () => {
   expect(checkinSchema.safeParse({}).success).toBe(false);
   expect(checkinSchema.safeParse({ effort: 6 }).success).toBe(false);
   expect(
     checkinSchema.safeParse({ mentalDemand: 1, effort: 2, fatigue: 3 }).success,
   ).toBe(false);
-  const owner = createUser("Owner", null, null);
-  const other = createUser("Other", null, null);
+  const owner = await createUser("Owner", null, null);
+  const other = await createUser("Other", null, null);
   const preferences = adaptivePreferencesSchema.parse({
     mode: "automatic",
     density: "reduced",
   });
-  adaptiveRepository.savePreferences(owner, preferences);
-  expect(adaptiveRepository.preferences(owner)).toEqual(preferences);
-  expect(adaptiveRepository.preferences(other).mode).toBe("manual");
-  const id = adaptiveRepository.checkin(repository.identity(owner)!, {
-    mentalDemand: 4,
-    effort: 5,
-  });
-  const row = database()
+  await adaptiveRepository.savePreferences(owner, preferences);
+  expect(await adaptiveRepository.preferences(owner)).toEqual(preferences);
+  expect((await adaptiveRepository.preferences(other)).mode).toBe("manual");
+  const id = await adaptiveRepository.checkin(
+    (await repository.identity(owner))!,
+    {
+      mentalDemand: 4,
+      effort: 5,
+    },
+  );
+  const row = await database()
     .prepare(
       "SELECT c.mental_demand, c.effort, c.frustration, s.participant_id FROM checkins c JOIN sessions s ON c.session_id=s.id WHERE c.id=?",
     )
@@ -67,6 +70,6 @@ it("validates light check-ins and saves them to the correct participant session"
     mental_demand: 4,
     effort: 5,
     frustration: null,
-    participant_id: repository.identity(owner)!.participant.id,
+    participant_id: (await repository.identity(owner))!.participant.id,
   });
 });

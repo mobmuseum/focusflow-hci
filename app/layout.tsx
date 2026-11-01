@@ -16,7 +16,7 @@ export default async function RootLayout({
   const identity = await getIdentity();
   const theme =
     identity && conditionPolicy(identity.participant.condition).typography
-      ? repository.settings(identity.userId).theme
+      ? (await repository.settings(identity.userId)).theme
       : "light";
   return (
     <html lang="en" data-theme={theme} suppressHydrationWarning>

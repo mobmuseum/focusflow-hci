@@ -16,7 +16,7 @@ export async function PATCH(request: Request) {
       .strict()
       .parse(await readJson(request, 100000));
     return Response.json({
-      config: studyRepository.saveConfig(
+      config: await studyRepository.saveConfig(
         identity.userId,
         input.config,
         input.version,

@@ -22,7 +22,7 @@ import {
 } from "@/lib/server/http";
 import { takeRateLimit } from "@/lib/server/rate-limit";
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
@@ -33,11 +33,11 @@ export async function POST(request: Request) {
         "Recovery aids are disabled for this condition.",
       );
     const anchor = summaryRequestSchema.parse(await readJson(request, 2048));
-    const document = repository.document(identity.userId, anchor.docId);
+    const document = await repository.document(identity.userId, anchor.docId);
     if (!document) throw new HttpError(404, "Document not found.");
     const excerpt = recoveryExcerpt(document, anchor);
     if (!excerpt) throw new HttpError(400, "Choose a valid reading position.");
-    const rate = takeRateLimit("summarize", identity.userId, 5, 60000);
+    const rate = await takeRateLimit("summarize", identity.userId, 5, 60000);
     if (!rate.allowed)
       return Response.json(
         { error: "Please wait a minute before requesting more takeaways." },
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       )
       .digest("hex");
     const db = database();
-    const cached = db
+    const cached = await db
       .prepare(
         "SELECT content FROM summaries WHERE user_id=? AND document_id=? AND input_hash=? AND expires_at>?",
       )
@@ -88,19 +88,23 @@ export async function POST(request: Request) {
       if (result.finishReason !== "stop" || request.signal.aborted)
         throw new Error("Incomplete summary");
       const summary = summarySchema.parse(result.object);
-      db.prepare("DELETE FROM summaries WHERE expires_at<=?").run(Date.now());
-      db.prepare(
-        "INSERT INTO summaries(id,user_id,document_id,position,content,created_at,input_hash,expires_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,input_hash) DO UPDATE SET content=excluded.content,expires_at=excluded.expires_at",
-      ).run(
-        randomUUID(),
-        identity.userId,
-        document.id,
-        anchor.paragraphIndex,
-        JSON.stringify(summary),
-        new Date().toISOString(),
-        hash,
-        Date.now() + 86400000,
-      );
+      await db
+        .prepare("DELETE FROM summaries WHERE expires_at<=?")
+        .run(Date.now());
+      await db
+        .prepare(
+          "INSERT INTO summaries(id,user_id,document_id,position,content,created_at,input_hash,expires_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,input_hash) DO UPDATE SET content=excluded.content,expires_at=excluded.expires_at",
+        )
+        .run(
+          randomUUID(),
+          identity.userId,
+          document.id,
+          anchor.paragraphIndex,
+          JSON.stringify(summary),
+          new Date().toISOString(),
+          hash,
+          Date.now() + 86400000,
+        );
       return Response.json({ summary, cached: false }, { headers });
     } catch (error) {
       throw safeGenerationError(error, "summary");

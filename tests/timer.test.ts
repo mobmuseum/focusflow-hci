@@ -11,9 +11,9 @@ import {
 import type { StudyTask } from "@/lib/tasks";
 let userId: string;
 let task: StudyTask;
-beforeEach(() => {
-  userId = createUser("Timer user", null, null);
-  task = taskRepository.create(userId, {
+beforeEach(async () => {
+  userId = await createUser("Timer user", null, null);
+  task = await taskRepository.create(userId, {
     title: "Work",
     source: "manual",
     steps: [
@@ -22,38 +22,39 @@ beforeEach(() => {
     ],
   });
 });
-it("uses timestamps across background gaps, pause/resume and process-independent reads", () => {
-  let timer = changeTaskTimer(
+it("uses timestamps across background gaps, pause/resume and process-independent reads", async () => {
+  let timer = await changeTaskTimer(
     userId,
     task.id,
     { action: "start", stepId: task.steps[0]!.id, version: null },
     10000,
   );
   expect(remainingAt(timer, 130000)).toBe(180000);
-  timer = changeTaskTimer(
+  timer = await changeTaskTimer(
     userId,
     task.id,
     { action: "pause", version: timer.version },
     130000,
   );
   expect(remainingAt(timer, 600000)).toBe(180000);
-  expect(readTaskTimer(userId)).toEqual(timer);
-  timer = changeTaskTimer(
+  expect(await readTaskTimer(userId)).toEqual(timer);
+  timer = await changeTaskTimer(
     userId,
     task.id,
     { action: "resume", version: timer.version },
     600000,
   );
   expect(remainingAt(timer, 660000)).toBe(120000);
-  expect(() =>
-    changeTaskTimer(
-      userId,
-      task.id,
-      { action: "finish", version: timer.version },
-      660000,
-    ),
-  ).toThrow("not ready");
-  timer = changeTaskTimer(
+  await expect(
+    async () =>
+      await changeTaskTimer(
+        userId,
+        task.id,
+        { action: "finish", version: timer.version },
+        660000,
+      ),
+  ).rejects.toThrow("not ready");
+  timer = await changeTaskTimer(
     userId,
     task.id,
     { action: "finish", version: timer.version },
@@ -61,77 +62,89 @@ it("uses timestamps across background gaps, pause/resume and process-independent
   );
   expect(timer.state).toBe("finished");
   expect(remainingAt(timer, 900000)).toBe(0);
-  expect(taskRepository.get(userId, task.id)!.steps[0]!.completed).toBe(false);
+  expect((await taskRepository.get(userId, task.id))!.steps[0]!.completed).toBe(
+    false,
+  );
 });
-it("prevents concurrent timers, foreign steps and stale controls", () => {
-  const otherUser = createUser("Other", null, null);
-  expect(() =>
-    changeTaskTimer(otherUser, task.id, {
-      action: "start",
-      stepId: task.steps[0]!.id,
-      version: null,
-    }),
-  ).toThrow("Task not found");
-  const other = taskRepository.create(userId, {
+it("prevents concurrent timers, foreign steps and stale controls", async () => {
+  const otherUser = await createUser("Other", null, null);
+  await expect(
+    async () =>
+      await changeTaskTimer(otherUser, task.id, {
+        action: "start",
+        stepId: task.steps[0]!.id,
+        version: null,
+      }),
+  ).rejects.toThrow("Task not found");
+  const other = await taskRepository.create(userId, {
     title: "Second",
     source: "manual",
     steps: [{ text: "Other", estMinutes: 5 }],
   });
-  expect(() =>
-    changeTaskTimer(userId, task.id, {
-      action: "start",
-      stepId: other.steps[0]!.id,
-      version: null,
-    }),
-  ).toThrow("Step not found");
-  const timer = changeTaskTimer(
+  await expect(
+    async () =>
+      await changeTaskTimer(userId, task.id, {
+        action: "start",
+        stepId: other.steps[0]!.id,
+        version: null,
+      }),
+  ).rejects.toThrow("Step not found");
+  const timer = await changeTaskTimer(
     userId,
     task.id,
     { action: "start", stepId: task.steps[0]!.id, version: null },
     1000,
   );
-  expect(() =>
-    changeTaskTimer(
-      userId,
-      other.id,
-      { action: "start", stepId: other.steps[0]!.id, version: timer.version },
-      1001,
-    ),
-  ).toThrow("current timer");
-  expect(() =>
-    changeTaskTimer(userId, task.id, { action: "pause", version: 99 }, 1001),
-  ).toThrow("another tab");
-  expect(readTaskTimer(otherUser)).toBeNull();
+  await expect(
+    async () =>
+      await changeTaskTimer(
+        userId,
+        other.id,
+        { action: "start", stepId: other.steps[0]!.id, version: timer.version },
+        1001,
+      ),
+  ).rejects.toThrow("current timer");
+  await expect(
+    async () =>
+      await changeTaskTimer(
+        userId,
+        task.id,
+        { action: "pause", version: 99 },
+        1001,
+      ),
+  ).rejects.toThrow("another tab");
+  expect(await readTaskTimer(otherUser)).toBeNull();
 });
-it("stops a completed step's timer and protects running steps from removal", () => {
-  changeTaskTimer(userId, task.id, {
+it("stops a completed step's timer and protects running steps from removal", async () => {
+  await changeTaskTimer(userId, task.id, {
     action: "start",
     stepId: task.steps[0]!.id,
     version: null,
   });
-  expect(() =>
-    taskRepository.mutate(userId, task.id, {
-      action: "remove",
-      stepId: task.steps[0]!.id,
-      version: 0,
-      timeZone: "UTC",
-    }),
-  ).toThrow("Reset");
-  task = taskRepository.mutate(userId, task.id, {
+  await expect(
+    async () =>
+      await taskRepository.mutate(userId, task.id, {
+        action: "remove",
+        stepId: task.steps[0]!.id,
+        version: 0,
+        timeZone: "UTC",
+      }),
+  ).rejects.toThrow("Reset");
+  task = await taskRepository.mutate(userId, task.id, {
     action: "complete",
     stepId: task.steps[0]!.id,
     completed: true,
     version: 0,
     timeZone: "UTC",
   });
-  expect(readTaskTimer(userId)?.state).toBe("idle");
-  taskRepository.mutate(userId, task.id, {
+  expect((await readTaskTimer(userId))?.state).toBe("idle");
+  await taskRepository.mutate(userId, task.id, {
     action: "remove",
     stepId: task.steps[0]!.id,
     version: task.version,
     timeZone: "UTC",
   });
-  expect(readTaskTimer(userId)).toBeNull();
+  expect(await readTaskTimer(userId)).toBeNull();
 });
 it("clamps clock changes and formats boundaries without negative time", () => {
   const timer: TaskTimer = {

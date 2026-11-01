@@ -7,8 +7,8 @@ import { taskRepository } from "@/lib/server/task-repository";
 import { TaskOverview } from "@/components/tasks/task-overview";
 export default async function Dashboard() {
   const identity = await requirePageIdentity();
-  const documents = repository.listDocuments(identity.userId);
-  const tasks = taskRepository.list(identity.userId);
+  const documents = await repository.listDocuments(identity.userId);
+  const tasks = await taskRepository.list(identity.userId);
   return (
     <main
       id="main-content"

@@ -43,11 +43,11 @@ describe("local persistence and authentication", () => {
     expect(await verifyPassword("a long passphrase", one)).toBe(true);
     expect(await verifyPassword("wrong", one)).toBe(false);
   });
-  it("enforces document ownership in the repository", () => {
-    const owner = createUser("Owner", null, null);
-    const other = createUser("Other", null, null);
+  it("enforces document ownership in the repository", async () => {
+    const owner = await createUser("Owner", null, null);
+    const other = await createUser("Other", null, null);
     const id = randomUUID();
-    repository.saveDocument(owner, {
+    await repository.saveDocument(owner, {
       id,
       title: "Private",
       format: "paste",
@@ -56,15 +56,23 @@ describe("local persistence and authentication", () => {
       pageCount: 1,
       createdAt: new Date().toISOString(),
     });
-    expect(repository.document(owner, id)?.title).toBe("Private");
-    expect(repository.document(other, id)).toBeNull();
-    expect(repository.listDocuments(other)).toEqual([]);
+    expect((await repository.document(owner, id))?.title).toBe("Private");
+    expect(await repository.document(other, id)).toBeNull();
+    expect(await repository.listDocuments(other)).toEqual([]);
   });
-  it("limits requests and resets the window", () => {
+  it("limits requests and resets the window", async () => {
     const key = randomUUID();
-    expect(takeRateLimit("test", key, 2, 1000, 1000).allowed).toBe(true);
-    expect(takeRateLimit("test", key, 2, 1000, 1001).allowed).toBe(true);
-    expect(takeRateLimit("test", key, 2, 1000, 1002).allowed).toBe(false);
-    expect(takeRateLimit("test", key, 2, 1000, 2001).allowed).toBe(true);
+    expect((await takeRateLimit("test", key, 2, 1000, 1000)).allowed).toBe(
+      true,
+    );
+    expect((await takeRateLimit("test", key, 2, 1000, 1001)).allowed).toBe(
+      true,
+    );
+    expect((await takeRateLimit("test", key, 2, 1000, 1002)).allowed).toBe(
+      false,
+    );
+    expect((await takeRateLimit("test", key, 2, 1000, 2001)).allowed).toBe(
+      true,
+    );
   });
 });

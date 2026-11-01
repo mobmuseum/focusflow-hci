@@ -4,7 +4,7 @@ A neuroinclusive university reading and task app and controlled-study instrument
 
 ## Run locally
 
-Use **Node 24** (minimum 22.13; SQLite is built into Node). From the repository directory:
+Use **Node 24** (SQLite is built into Node). From the repository directory:
 
 ```sh
 npm install
@@ -22,9 +22,10 @@ Copy-Item .env.example .env.local
 ```
 
 - Set `GOOGLE_GENERATIVE_AI_API_KEY` to your [Google AI Studio key](https://aistudio.google.com/apikey). `GOOGLE_GENERATIVE_AI_MODEL` defaults to `gemini-3.5-flash-lite`, which Google currently lists for [free-tier use](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite). Restart the server after changing environment variables. Without a key, the reader works fully and AI displays an unavailable message; no fake simplification is generated.
-- `DEFAULT_CONDITION=baseline` assigns the plain-reader condition to newly created participants. Existing assignments remain in SQLite.
+- `DATABASE_URL` selects Supabase Postgres; leave it empty to use SQLite. See [the deployment guide](docs/DEPLOYMENT.md) for the required schema migration and Vercel environment variables.
+- `DEFAULT_CONDITION=baseline` assigns the plain-reader condition to newly created participants. Existing assignments remain in the configured database.
 - `ALLOW_CONDITION_SWITCH=true` exposes **Local study testing** in `/settings` for unenrolled development profiles. Enrolled participants cannot change their own condition, even when this flag is on. Researcher assignment is managed in `/study/researcher`.
-- `AUTH_COOKIE_SECURE=true` is needed when serving over HTTPS. The default supports local HTTP.
+- `AUTH_COOKIE_SECURE=true` is needed when serving over HTTPS outside Vercel. Vercel automatically enforces secure cookies; local HTTP works with the default.
 - `FOCUSFLOW_DB_PATH` changes the local database location. No environment file is required with the defaults.
 
 To enable simplification, task generation and optional recovery takeaways, edit the ignored `.env.local` file:
@@ -39,7 +40,7 @@ Keep the key server-side; never use a `NEXT_PUBLIC_` prefix or commit it. Use an
 ## Implemented
 
 - Next.js 15 App Router, strict TypeScript, Tailwind semantic tokens, shadcn-style accessible Button primitive, Zustand, Zod, ESLint, Prettier, Vitest, Playwright/axe, and CI.
-- Local authentication: scrypt password hashing, opaque hashed session tokens, HttpOnly cookies, same-origin mutation checks, and account-scoped queries behind a repository interface. SQLite has no RLS; ownership is enforced in application queries.
+- App authentication: scrypt password hashing, opaque hashed session tokens, HttpOnly cookies, same-origin mutation checks, and account-scoped queries behind asynchronous repositories. Supabase Postgres supports Vercel deployments; SQLite supports local development. Ownership is enforced in application queries; the Supabase schema also denies browser-role access with RLS and revoked privileges.
 - `/dashboard`: owned document library, paste import, `.txt`/`.md`, and client-side PDF.js text extraction. Markdown is treated as plain text. Maximum 25 MB, 500 pages, one million extracted characters. Password-protected or scanned PDFs need an unlocked text layer or OCR outside the app.
 - `/read/[docId]`: responsive reading workspace, CSS-variable typography controls, self-hosted Atkinson Hyperlegible Next/OpenDyslexic, light/dark/high-contrast themes, and per-user settings.
 - Unicode-safe bionic segment function, toggle and intensity control. Non-Latin text passes through unchanged; content is rendered as text, never injected HTML.
@@ -66,16 +67,19 @@ Keep the key server-side; never use a `NEXT_PUBLIC_` prefix or commit it. Use an
 - Session, raw-event and quiz-response CSVs exclude names, emails, document/task text, question wording and AI text. Exports include workload subscales/Raw TLX, completion denominators/rates, observed focus intervals, event counts and quality indicators. Spreadsheet formulas are escaped. Legacy development telemetry is excluded; withdrawn/expired study records cannot be exported.
 - Course-study consent defaults to a **closed draft**, proposing 90-day retention and deletion on withdrawal. Researchers must review wording/contact/policy before opening enrollment. Withdrawal deletes app-held study records and shared excerpts while preserving personal app data; cleanup also runs on study status/export access. `node scripts/cleanup-study.mjs` supports scheduled cleanup while the app is unused. Downloaded exports require researcher-managed retention/deletion.
 
-Pacing clocks, recent activity counters, active breaks, manual check-in drafts and recovery anchors are session UI state; reloading restarts pacing and clears a pending card/break. Study sessions, saved preferences, workload ratings, cached AI summaries and task timers survive reloads. Manual layout choices take effect immediately even if saving fails; an error identifies a session-only override. Quiet reading without interaction counts for up to two minutes before pacing pauses. Recovery uses the focused unit or nearest visible paragraph; it does not infer which words were actually read. No external database/auth adapter or deployment has been created. A real screen-reader/device audit and the student pilot remain pending.
+Pacing clocks, recent activity counters, active breaks, manual check-in drafts and recovery anchors are session UI state; reloading restarts pacing and clears a pending card/break. Study sessions, saved preferences, workload ratings, cached AI summaries and task timers survive reloads. Manual layout choices take effect immediately even if saving fails; an error identifies a session-only override. Quiet reading without interaction counts for up to two minutes before pacing pauses. Recovery uses the focused unit or nearest visible paragraph; it does not infer which words were actually read. A server-only Supabase Postgres adapter and Vercel configuration are included; actual hosted setup requires your Supabase/Vercel accounts. A real screen-reader/device audit and the student pilot remain pending.
 
 Phase 5 adds native off-screen rendering for large documents, deferred bionic formatting (including chunks of very long paragraphs), nearby sentence observation and faster memory-bounded word segmentation. Full source text remains searchable, selectable and available to assistive technology in both conditions. Keyboard hardening covers skip links, mobile dialog Tab/Escape, retained reading position when changing granularity, study assessment focus and workload descriptions, forced colors, reduced motion, narrow layouts and dynamically measured sticky-header offsets. Background study polling failures no longer interrupt personal reading. No dependencies were added.
 
 ## Checks
 
+For hosted setup, follow [Deploy to Vercel with Supabase](docs/DEPLOYMENT.md). Run the SQL migration, configure Vercel's server-only environment variables, then deploy. Existing local SQLite data is not copied automatically.
+
 ```sh
 npm run lint
 npm run typecheck
 npm test
+npm run test:postgres
 npm run test:e2e
 npm run build
 npm run format:check
@@ -91,25 +95,25 @@ Coverage includes authentication, additive migrations, ownership, concurrent tas
 
 See [docs/DESIGN_TOKENS.md](docs/DESIGN_TOKENS.md) for the extracted palette, type scale, spacing and radius decisions.
 
-| Difference                                                                  | Reason                                                                                                         |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| SQLite and local auth replace Supabase/Postgres                             | Approved for this session; no external service required. A future deployment needs a durable database adapter. |
-| Google AI Studio/Gemini replaces Claude                                     | Requested provider change; `@ai-sdk/google` replaces `@ai-sdk/anthropic` while retaining AI SDK streaming.     |
-| `/settings` added                                                           | Approved route choice for shared preferences and live preview.                                                 |
-| Dark/high-contrast themes and import/auth screens rebuilt                   | Stitch supplied references but no complete implementations for these states.                                   |
-| Accessible darker indigo/teal, 8px controls, 16px cards                     | Resolves contradictory prose/configuration tokens.                                                             |
-| Muted text replaces opacity/blur; no pulsing effects                        | Keeps text readable, focus visible, and motion quiet.                                                          |
-| Two desktop task columns, stacked mobile panels; reader tools use a dialog  | Full layout matches the existing workspace; quieter layouts expose collapsed reading aids on demand.           |
-| Automatic density is opt-in, with persisted manual overrides                | Keeps adaptations explainable and under the student's control.                                                 |
-| Breaks and recovery cards use non-modal, accessible panels                  | Avoids the designs' dimmed/blurred background and focus interruption; no unsupported efficacy claims.          |
-| Recovery AI is requested explicitly; excerpts are bounded                   | Controls API usage and content sharing; the original anchor is immediately available without AI.               |
-| Move up/down controls replace drag handles                                  | Reordering works with keyboard and touch without another dependency.                                           |
-| Text/Markdown/text-based PDF briefs; no DOCX, OCR or calendar integration   | Reuses the planned importer; unsupported formats and scheduling are outside this phase.                        |
-| Daily goal counts steps (default five); baseline keeps a plain checklist    | Confirmed choices for the Phase 2 study comparison.                                                            |
-| No approval, verification or efficacy badges                                | The mockups' claims were unsupported.                                                                          |
-| Bionic logic precedes import; condition and accessibility implemented early | Explicit session instructions override roadmap order.                                                          |
-| Font files served locally; simple CSS transitions only                      | No font-CDN dependency or decorative animation library is needed.                                              |
-| Native rendering virtualization retains the complete source DOM             | Preserves browser find, copy and assistive-technology reading while deferring off-screen layout/bionic work.   |
+| Difference                                                                  | Reason                                                                                                       |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Supabase Postgres for hosting; SQLite for local development                 | Requested deployment update. Existing FocusFlow authentication and ownership checks are preserved.           |
+| Google AI Studio/Gemini replaces Claude                                     | Requested provider change; `@ai-sdk/google` replaces `@ai-sdk/anthropic` while retaining AI SDK streaming.   |
+| `/settings` added                                                           | Approved route choice for shared preferences and live preview.                                               |
+| Dark/high-contrast themes and import/auth screens rebuilt                   | Stitch supplied references but no complete implementations for these states.                                 |
+| Accessible darker indigo/teal, 8px controls, 16px cards                     | Resolves contradictory prose/configuration tokens.                                                           |
+| Muted text replaces opacity/blur; no pulsing effects                        | Keeps text readable, focus visible, and motion quiet.                                                        |
+| Two desktop task columns, stacked mobile panels; reader tools use a dialog  | Full layout matches the existing workspace; quieter layouts expose collapsed reading aids on demand.         |
+| Automatic density is opt-in, with persisted manual overrides                | Keeps adaptations explainable and under the student's control.                                               |
+| Breaks and recovery cards use non-modal, accessible panels                  | Avoids the designs' dimmed/blurred background and focus interruption; no unsupported efficacy claims.        |
+| Recovery AI is requested explicitly; excerpts are bounded                   | Controls API usage and content sharing; the original anchor is immediately available without AI.             |
+| Move up/down controls replace drag handles                                  | Reordering works with keyboard and touch without another dependency.                                         |
+| Text/Markdown/text-based PDF briefs; no DOCX, OCR or calendar integration   | Reuses the planned importer; unsupported formats and scheduling are outside this phase.                      |
+| Daily goal counts steps (default five); baseline keeps a plain checklist    | Confirmed choices for the Phase 2 study comparison.                                                          |
+| No approval, verification or efficacy badges                                | The mockups' claims were unsupported.                                                                        |
+| Bionic logic precedes import; condition and accessibility implemented early | Explicit session instructions override roadmap order.                                                        |
+| Font files served locally; simple CSS transitions only                      | No font-CDN dependency or decorative animation library is needed.                                            |
+| Native rendering virtualization retains the complete source DOM             | Preserves browser find, copy and assistive-technology reading while deferring off-screen layout/bionic work. |
 
 The small `@radix-ui/react-slot`, class-variance-authority, clsx and tailwind-merge packages support the planned shadcn/ui primitive. `server-only` enforces server boundaries. No SQLite driver or additional application framework is installed. Patched dependency versions and PostCSS/parser overrides retain Next.js 15 while addressing current audit findings; the lockfile records the exact versions.
 

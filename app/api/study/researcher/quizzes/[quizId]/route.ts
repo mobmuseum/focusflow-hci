@@ -17,7 +17,7 @@ export async function GET(_request: Request, context: Context) {
       .uuid()
       .parse((await context.params).quizId);
     return Response.json(
-      { quiz: quizRepository.review(id) },
+      { quiz: await quizRepository.review(id) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -47,7 +47,7 @@ export async function PATCH(request: Request, context: Context) {
         "Confirm that you reviewed every question before approving.",
       );
     return Response.json({
-      quiz: quizRepository.edit(
+      quiz: await quizRepository.edit(
         identity.userId,
         id,
         input.version,

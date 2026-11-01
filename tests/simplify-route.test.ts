@@ -26,12 +26,12 @@ function request(docId: string, selection = "A complex passage.") {
 }
 let userId: string;
 let docId: string;
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "unit-test-only");
   vi.stubEnv("GOOGLE_GENERATIVE_AI_MODEL", "");
-  userId = createUser("Test reader", null, null);
-  const identity = repository.identity(userId)!;
+  userId = await createUser("Test reader", null, null);
+  const identity = (await repository.identity(userId))!;
   vi.mocked(requireIdentity).mockResolvedValue(identity);
   const document = createDocument({
     title: "Test",
@@ -40,7 +40,7 @@ beforeEach(() => {
     pageCount: 1,
   });
   docId = document.id;
-  repository.saveDocument(userId, document);
+  await repository.saveDocument(userId, document);
   vi.mocked(streamText).mockReturnValue({
     finishReason: Promise.resolve("stop"),
     textStream: (async function* () {
@@ -64,9 +64,9 @@ describe("simplification API boundaries", () => {
   });
   it("blocks baseline before calling the provider", async () => {
     vi.mocked(requireIdentity).mockResolvedValue({
-      ...repository.identity(userId)!,
+      ...(await repository.identity(userId))!,
       participant: {
-        id: repository.identity(userId)!.participant.id,
+        id: (await repository.identity(userId))!.participant.id,
         condition: "baseline",
       },
     });
@@ -74,10 +74,14 @@ describe("simplification API boundaries", () => {
     expect(streamText).not.toHaveBeenCalled();
   });
   it("rejects another user's document and fabricated selections", async () => {
-    const other = createUser("Another reader", null, null);
-    vi.mocked(requireIdentity).mockResolvedValue(repository.identity(other)!);
+    const other = await createUser("Another reader", null, null);
+    vi.mocked(requireIdentity).mockResolvedValue(
+      (await repository.identity(other))!,
+    );
     expect((await POST(request(docId))).status).toBe(404);
-    vi.mocked(requireIdentity).mockResolvedValue(repository.identity(userId)!);
+    vi.mocked(requireIdentity).mockResolvedValue(
+      (await repository.identity(userId))!,
+    );
     expect((await POST(request(docId, "Not in the document"))).status).toBe(
       400,
     );

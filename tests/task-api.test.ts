@@ -29,19 +29,21 @@ function request(body: unknown, origin = "http://localhost:3000") {
     body: JSON.stringify(body),
   });
 }
-beforeEach(() => {
-  userId = createUser("Task user", null, null);
-  vi.mocked(requireIdentity).mockResolvedValue(repository.identity(userId)!);
+beforeEach(async () => {
+  userId = await createUser("Task user", null, null);
+  vi.mocked(requireIdentity).mockResolvedValue(
+    (await repository.identity(userId))!,
+  );
 });
 afterEach(() => vi.unstubAllEnvs());
 it("pauses a running timer when the participant condition changes", async () => {
   vi.stubEnv("ALLOW_CONDITION_SWITCH", "true");
-  const task = taskRepository.create(userId, {
+  const task = await taskRepository.create(userId, {
     title: "Work",
     source: "manual",
     steps: [{ text: "Read", estMinutes: 5 }],
   });
-  changeTaskTimer(
+  await changeTaskTimer(
     userId,
     task.id,
     { action: "start", stepId: task.steps[0]!.id, version: null },
@@ -50,15 +52,17 @@ it("pauses a running timer when the participant condition changes", async () => 
   expect(
     (await changeCondition(request({ condition: "baseline" }))).status,
   ).toBe(200);
-  expect(readTaskTimer(userId)).toMatchObject({
+  expect(await readTaskTimer(userId)).toMatchObject({
     state: "paused",
     startedAt: null,
   });
-  expect(readTaskTimer(userId)!.remainingMs).toBeLessThan(300000);
-  expect(repository.identity(userId)!.participant.condition).toBe("baseline");
+  expect((await readTaskTimer(userId))!.remainingMs).toBeLessThan(300000);
+  expect((await repository.identity(userId))!.participant.condition).toBe(
+    "baseline",
+  );
 });
 it("keeps manual task creation/completion available in baseline while rejecting AI and goal scaffolds", async () => {
-  const identity = repository.identity(userId)!;
+  const identity = (await repository.identity(userId))!;
   vi.mocked(requireIdentity).mockResolvedValue({
     ...identity,
     participant: { ...identity.participant, condition: "baseline" },
@@ -97,7 +101,7 @@ it("keeps manual task creation/completion available in baseline while rejecting 
   ).toBe(403);
 });
 it("enforces same-origin and ownership at the API", async () => {
-  const task = taskRepository.create(userId, {
+  const task = await taskRepository.create(userId, {
     title: "Private",
     source: "manual",
     steps: [{ text: "Read", estMinutes: 5 }],
@@ -113,7 +117,7 @@ it("enforces same-origin and ownership at the API", async () => {
     ).status,
   ).toBe(403);
   vi.mocked(requireIdentity).mockResolvedValue(
-    repository.identity(createUser("Other", null, null))!,
+    (await repository.identity(await createUser("Other", null, null)))!,
   );
   expect(
     (await GET(request({}), { params: Promise.resolve({ taskId: task.id }) }))
