@@ -26,7 +26,12 @@ async function researcher(page: Page) {
   if (!process.env.PLAYWRIGHT_TEST_DB)
     throw new Error("An isolated Playwright test database is required.");
   execFileSync(process.execPath, ["scripts/researcher.mjs", "grant", email], {
-    env: { ...process.env, FOCUSFLOW_DB_PATH: process.env.PLAYWRIGHT_TEST_DB },
+    env: {
+      ...process.env,
+      DATABASE_URL: "",
+      VERCEL: "",
+      FOCUSFLOW_DB_PATH: process.env.PLAYWRIGHT_TEST_DB,
+    },
     stdio: "pipe",
   });
   await page.goto("/study/researcher");

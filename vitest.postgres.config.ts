@@ -7,7 +7,7 @@ export default mergeConfig(
   defineConfig({
     resolve: {
       alias: {
-        postgres: fileURLToPath(
+        pg: fileURLToPath(
           new URL("./tests/postgres-client.ts", import.meta.url),
         ),
       },

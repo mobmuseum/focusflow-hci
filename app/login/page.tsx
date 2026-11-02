@@ -29,7 +29,7 @@ export default async function LoginPage() {
         </p>
         <p className="mt-10 flex max-w-md items-start gap-3 text-sm leading-relaxed text-muted-foreground">
           <Icon name="shield" className="mt-1 shrink-0 text-secondary" />
-          Documents and preferences stay in this app’s local database. Reading
+          Documents and preferences stay in your private app account. Reading
           text is never included in usage events.
         </p>
       </section>

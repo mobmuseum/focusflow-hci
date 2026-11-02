@@ -21,6 +21,7 @@ export function LoginForm() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ...data }),
+        signal: AbortSignal.timeout(30000),
       });
       if (!response.ok) {
         const body = await response.json();
@@ -33,9 +34,11 @@ export function LoginForm() {
       window.location.assign("/dashboard");
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "Could not sign in. Please try again.",
+        cause instanceof Error && cause.name === "TimeoutError"
+          ? "Sign-in took too long. Please try again. If you just created an account, choose Sign in."
+          : cause instanceof Error
+            ? cause.message
+            : "Could not sign in. Please try again.",
       );
       setBusy(false);
     }
@@ -47,7 +50,7 @@ export function LoginForm() {
       </h2>
       <p className="mt-2 text-muted-foreground">
         {mode === "register"
-          ? "Create a local account to keep your reading together."
+          ? "Create an account to keep your reading together."
           : "Pick up your reading where you left it."}
       </p>
       <form method="post" onSubmit={submit} className="mt-7 space-y-5">

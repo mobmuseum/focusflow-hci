@@ -1,4 +1,5 @@
 import "server-only";
+import { DatabaseUnavailableError } from "./database-error.ts";
 export class HttpError extends Error {
   constructor(
     public status: number,
@@ -40,6 +41,14 @@ export async function readJson(
   }
 }
 export function apiError(error: unknown) {
+  if (error instanceof DatabaseUnavailableError)
+    return Response.json(
+      {
+        error:
+          "Your workspace could not connect right now. Please try again shortly.",
+      },
+      { status: 503, headers: { "Retry-After": "5" } },
+    );
   if (error instanceof HttpError)
     return Response.json({ error: error.message }, { status: error.status });
   return Response.json(

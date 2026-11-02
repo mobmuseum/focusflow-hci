@@ -3,9 +3,11 @@ import { createRequire } from "node:module";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import postgres from "postgres";
+import { Pool, types, type PoolClient } from "pg";
+import { attachDatabasePool } from "@vercel/functions/db-connections";
 import { migrateDatabase } from "./migrations.ts";
 import { databaseSsl } from "./database-ssl.ts";
+import { databaseError } from "./database-error.ts";
 
 export type Row = Record<string, string | number | boolean | null>;
 export type Parameter = string | number | null;
@@ -82,61 +84,104 @@ export function postgresQuery(query: string): string {
 }
 
 export function postgresDatabase(url: string): Database {
-  const client = postgres(url, {
+  const parsed = new URL(url);
+  const pool = new Pool({
+    // Parse explicitly: pg's connectionString SSL parameters can replace its ssl object.
+    host: parsed.hostname.replace(/^\[|\]$/g, ""),
+    port: Number(parsed.port || 5432),
+    database: decodeURIComponent(parsed.pathname.slice(1) || "postgres"),
+    user: decodeURIComponent(parsed.username),
+    password: decodeURIComponent(parsed.password),
     max: 1,
-    prepare: false,
-    idle_timeout: 20,
-    connect_timeout: 10,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 5000,
+    query_timeout: 10000,
+    allowExitOnIdle: true,
+    keepAlive: true,
+    application_name: "focusflow",
     ssl: databaseSsl(url, process.env.DATABASE_SSL_CA),
-    // Millisecond timestamps exceed int4; safe for all app dates and counters.
-    types: { bigint: postgres.BigInt },
-    onnotice: () => {},
+    types: {
+      getTypeParser(oid, format) {
+        if (oid === 20 && format !== "binary")
+          return (value: string) => {
+            const number = Number(value);
+            if (!Number.isSafeInteger(number))
+              throw new Error("Database integer exceeds the supported range.");
+            return number;
+          };
+        return types.getTypeParser(oid, format);
+      },
+    },
   });
-  const context = new AsyncLocalStorage<postgres.TransactionSql>();
+  // Idle failures are handled by pg removing the failed client. Never log its raw error.
+  pool.on("error", () => {});
+  if (process.env.VERCEL) attachDatabasePool(pool);
+  const context = new AsyncLocalStorage<PoolClient>();
+
   async function query(text: string, values: Parameter[]) {
-    const rows = await (context.getStore() ?? client).unsafe(
-      postgresQuery(text),
-      values,
-    );
-    // bigint values are bounded millisecond timestamps, never arbitrary identifiers.
-    return Object.assign(
-      rows.map(
-        (row) =>
-          Object.fromEntries(
-            Object.entries(row).map(([key, value]) => [
-              key,
-              typeof value === "bigint" ? Number(value) : value,
-            ]),
-          ) as Row,
-      ),
-      { count: rows.count },
-    );
+    const transaction = context.getStore();
+    if (transaction) return transaction.query<Row>(postgresQuery(text), values);
+    const connection = await pool.connect().catch((error: unknown) => {
+      throw databaseError(error);
+    });
+    let failed = false;
+    try {
+      return await connection.query<Row>(postgresQuery(text), values);
+    } catch (error) {
+      failed = true;
+      throw databaseError(error);
+    } finally {
+      // Discard timed-out/broken sockets rather than poisoning subsequent requests.
+      connection.release(failed);
+    }
   }
   return {
     prepare(text) {
       return {
         async get(...args) {
-          return (await query(text, args))[0];
+          return (await query(text, args)).rows[0];
         },
         async all(...args) {
-          return [...(await query(text, args))];
+          return (await query(text, args)).rows;
         },
         async run(...args) {
-          return { changes: (await query(text, args)).count };
+          return { changes: (await query(text, args)).rowCount ?? 0 };
         },
       };
     },
     async transaction(run) {
       if (context.getStore()) return run();
-      return (await client.begin(async (transaction) => {
-        // Preserve SQLite's serialized read/modify/write behavior across instances.
-        // The study is small; use one transaction lock rather than unsafe lost updates.
-        await transaction`SELECT pg_advisory_xact_lock(620417580)`;
-        return context.run(transaction, run);
-      })) as Awaited<ReturnType<typeof run>>;
+      const connection = await pool.connect().catch((error: unknown) => {
+        throw databaseError(error);
+      });
+      let failed = false;
+      try {
+        await connection.query("BEGIN");
+        // Transaction-local limits survive transaction pooling without leaking to another client.
+        await connection.query("SET LOCAL statement_timeout = '10s'");
+        await connection.query("SET LOCAL lock_timeout = '5s'");
+        await connection.query(
+          "SET LOCAL idle_in_transaction_session_timeout = '15s'",
+        );
+        await connection.query("SELECT pg_advisory_xact_lock(620417580)");
+        const result = await context.run(connection, run);
+        await connection.query("COMMIT");
+        return result;
+      } catch (error) {
+        // Close failed transaction connections even if rollback itself fails or times out.
+        failed = true;
+        try {
+          await connection.query("ROLLBACK");
+        } catch {
+          /* Discard below. */
+        }
+        throw databaseError(error);
+      } finally {
+        connection.release(failed);
+      }
     },
     async close() {
-      await client.end({ timeout: 5 });
+      await pool.end();
     },
   };
 }

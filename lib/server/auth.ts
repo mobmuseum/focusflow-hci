@@ -9,6 +9,7 @@ import {
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { initialCondition } from "@/lib/condition";
 import { database } from "@/lib/server/db";
 import { repository } from "@/lib/server/repository";
@@ -70,7 +71,7 @@ export async function startSession(userId: string) {
     maxAge,
   });
 }
-export async function getIdentity() {
+export const getIdentity = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const row = await database()
@@ -79,7 +80,7 @@ export async function getIdentity() {
     )
     .get(digest(token), Date.now());
   return row ? await repository.identity(String(row.user_id)) : null;
-}
+});
 export async function requireIdentity() {
   const identity = await getIdentity();
   if (!identity) throw new HttpError(401, "Please sign in to continue.");

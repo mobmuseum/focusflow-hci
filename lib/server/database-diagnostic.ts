@@ -1,4 +1,6 @@
 const messages = {
+  DATABASE_UNAVAILABLE:
+    "The database connection or query timed out. Check the pooler connection, network and project status, then retry.",
   SELF_SIGNED_CERT_IN_CHAIN:
     "The database certificate is not trusted. Check DATABASE_SSL_CA and the current Supabase root CA certificate.",
   DEPTH_ZERO_SELF_SIGNED_CERT:

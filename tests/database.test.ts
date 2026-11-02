@@ -4,8 +4,30 @@ import { database } from "@/lib/server/db";
 import { openDatabase, postgresQuery } from "@/lib/server/database-driver";
 import { createUser } from "@/lib/server/auth";
 import { taskRepository } from "@/lib/server/task-repository";
+import { purgeExpiredStudyData } from "@/lib/study-retention";
 
 afterEach(() => vi.unstubAllEnvs());
+
+it("does not take a write lock when no study records need expiry cleanup", async () => {
+  const transaction = vi.spyOn(database(), "transaction");
+  try {
+    expect(await purgeExpiredStudyData(database(), 0)).toBe(0);
+    expect(transaction).not.toHaveBeenCalled();
+  } finally {
+    transaction.mockRestore();
+  }
+});
+
+it("keeps simultaneous reads distinct on the shared database connection", async () => {
+  const results = await Promise.all(
+    Array.from({ length: 12 }, (_, index) =>
+      database().prepare("SELECT CAST(? AS INTEGER) AS value").get(index),
+    ),
+  );
+  expect(results.map((row) => row!.value)).toEqual(
+    Array.from({ length: 12 }, (_, index) => index),
+  );
+});
 
 it("requires a hosted database on Vercel and preserves parameter binding", () => {
   vi.stubEnv("DATABASE_URL", "");

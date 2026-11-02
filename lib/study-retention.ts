@@ -27,12 +27,12 @@ export async function deleteStudyRecords(db: Database, participantId: string) {
     .run(participantId);
 }
 export async function purgeExpiredStudyData(db: Database, now = Date.now()) {
+  // Recheck under the transaction lock before deleting; most page loads need no write lock.
+  const expiredParticipants =
+    "SELECT participant_id FROM study_enrollments e WHERE expires_at<=? AND (consent_version>0 OR EXISTS(SELECT 1 FROM sessions s JOIN study_sessions ss ON s.id=ss.session_id WHERE s.participant_id=e.participant_id) OR EXISTS(SELECT 1 FROM study_quizzes q WHERE q.participant_id=e.participant_id))";
+  if (!(await db.prepare(`${expiredParticipants} LIMIT 1`).get(now))) return 0;
   return db.transaction(async () => {
-    const expired = await db
-      .prepare(
-        "SELECT participant_id FROM study_enrollments e WHERE expires_at<=? AND (consent_version>0 OR EXISTS(SELECT 1 FROM sessions s JOIN study_sessions ss ON s.id=ss.session_id WHERE s.participant_id=e.participant_id) OR EXISTS(SELECT 1 FROM study_quizzes q WHERE q.participant_id=e.participant_id))",
-      )
-      .all(now);
+    const expired = await db.prepare(expiredParticipants).all(now);
     if (!expired.length) return 0;
     for (const row of expired) {
       await deleteStudyRecords(db, String(row.participant_id));

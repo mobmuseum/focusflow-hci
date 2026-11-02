@@ -12,6 +12,17 @@ try {
   await db
     .prepare("SELECT consent_version FROM study_enrollments LIMIT 0")
     .all();
+  // A single successful query misses transaction-pooler concurrency failures.
+  const probes = await Promise.all(
+    Array.from({ length: 8 }, (_, index) =>
+      db.prepare("SELECT CAST(? AS INTEGER) AS value").get(index),
+    ),
+  );
+  if (probes.some((row, index) => row?.value !== index))
+    throw new Error("Concurrent database replies did not match.");
+  await db.transaction(async () => {
+    await db.prepare("SELECT 1").get();
+  });
   console.log(
     `Database ready (${process.env.DATABASE_URL ? "Postgres" : "SQLite"}).`,
   );
