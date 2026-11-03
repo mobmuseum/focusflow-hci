@@ -74,6 +74,9 @@ export function AppProvider({
     participant: { ...identity.participant, condition },
   };
   const settings = useStore(store, (s) => s.settings);
+  const [savedSnapshot, setSavedSnapshot] = useState(() =>
+    JSON.stringify(initialSettings),
+  );
   const [saveError, setSaveError] = useState("");
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -104,30 +107,43 @@ export function AppProvider({
   }, [settings.theme, policy.typography]);
   useEffect(() => {
     const snapshot = JSON.stringify(settings);
+    if (snapshot === savedSnapshot) {
+      setSaveError("");
+      return;
+    }
     const headers = {
       "Content-Type": "application/json",
       ...workspaceHeaders(),
     };
     if (!policy.typography) return;
+    let cancelled = false;
     const timeout = setTimeout(() => {
       chain.current = chain.current.then(async () => {
+        if (cancelled) return;
         try {
           const response = await fetch("/api/settings", {
             method: "PATCH",
             headers,
             body: snapshot,
+            signal: AbortSignal.timeout(10000),
           });
           if (!response.ok) throw new Error();
-          setSaveError("");
+          setSavedSnapshot(snapshot);
+          if (snapshot === JSON.stringify(store.getState().settings))
+            setSaveError("");
         } catch {
-          setSaveError(
-            "Your preferences haven’t saved. Check your connection and try again.",
-          );
+          if (snapshot === JSON.stringify(store.getState().settings))
+            setSaveError(
+              "Your preferences haven’t saved. Check your connection and try again.",
+            );
         }
       });
     }, 300);
-    return () => clearTimeout(timeout);
-  }, [settings, policy.typography, retryVersion]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [settings, savedSnapshot, policy.typography, retryVersion, store]);
   function update<K extends keyof ReaderSettings>(
     key: K,
     value: ReaderSettings[K],

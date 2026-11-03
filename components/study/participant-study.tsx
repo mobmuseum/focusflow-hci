@@ -241,12 +241,6 @@ export function ParticipantStudy({
             >
               Rejoin study
             </Button>
-            <Link
-              href="/dashboard"
-              className="mt-4 inline-flex min-h-11 items-center font-semibold text-primary"
-            >
-              Return to my documents
-            </Link>
           </section>
         )}
       </div>

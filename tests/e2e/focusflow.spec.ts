@@ -170,6 +170,99 @@ test("reader controls, keyboard focus, persistence and three accessible themes",
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
+test("preferences save only real edits and recover after a failed save", async ({
+  page,
+}) => {
+  let fail = true;
+  const writes: unknown[] = [];
+  await page.route("**/api/settings", async (route) => {
+    writes.push(route.request().postDataJSON());
+    if (fail)
+      await route.fulfill({
+        status: 503,
+        json: { error: "Temporarily unavailable." },
+      });
+    else await route.continue();
+  });
+  await guest(page);
+  await importText(page);
+  await page.clock.install();
+  await page.clock.runFor(600);
+  expect(writes).toHaveLength(0);
+  const retry = page.getByRole("button", { name: "Retry save", exact: true });
+  await expect(retry).toHaveCount(0);
+
+  const failed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/settings") && response.status() === 503,
+  );
+  await page.getByRole("switch", { name: "Bionic text", exact: true }).click();
+  await page.clock.runFor(600);
+  await failed;
+  await expect(retry).toBeVisible();
+  expect(writes).toHaveLength(1);
+
+  fail = false;
+  const saved = page.waitForResponse(
+    (response) => response.url().endsWith("/api/settings") && response.ok(),
+  );
+  await retry.click();
+  await page.clock.runFor(600);
+  await saved;
+  await expect(retry).toHaveCount(0);
+  expect(writes).toHaveLength(2);
+  await page.reload();
+  await expect(
+    page.getByRole("switch", { name: "Bionic text", exact: true }),
+  ).toBeChecked();
+  await page.clock.runFor(600);
+  expect(writes).toHaveLength(2);
+  await expect(retry).toHaveCount(0);
+});
+
+test("preferences reconcile an edit undone while its save is in flight", async ({
+  page,
+}) => {
+  await guest(page);
+  await importText(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const writes: number[] = [];
+  await page.route("**/api/settings", async (route) => {
+    const fontSize = route.request().postDataJSON().fontSize as number;
+    writes.push(fontSize);
+    if (writes.length === 1) await gate;
+    await route.continue();
+  });
+  const pending = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/api/settings") &&
+      request.postDataJSON()?.fontSize === 20,
+  );
+  const fontSize = page.getByRole("slider", { name: "Font size", exact: true });
+  await fontSize.focus();
+  await page.keyboard.press("ArrowRight");
+  await pending;
+  await page.keyboard.press("ArrowLeft");
+  await expect(fontSize).toHaveValue("19");
+  const restored = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/settings") &&
+      response.ok() &&
+      response.request().postDataJSON()?.fontSize === 19,
+  );
+  release();
+  await restored;
+  expect(writes).toEqual([20, 19]);
+  await page.reload();
+  await expect(fontSize).toHaveValue("19");
+  await expect(
+    page.getByRole("button", { name: "Retry save", exact: true }),
+  ).toHaveCount(0);
+});
+
 test("baseline blocks scaffolds and API access; telemetry rejects content", async ({
   page,
 }) => {

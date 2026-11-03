@@ -522,6 +522,9 @@ for (const condition of ["baseline", "focusflow"] as const)
           await research.request.get("/api/study/export?kind=sessions")
         ).text(),
       ).not.toContain(participantId);
+      await expect(
+        page.getByRole("link", { name: "Return to my documents", exact: true }),
+      ).toHaveCount(0);
       await accessible(page);
       const withdrawn = await (await page.request.get("/api/study")).json();
       const config = (
