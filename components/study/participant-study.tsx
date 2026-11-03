@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { DocumentSummary } from "@/lib/models";
 import type { StudyTask } from "@/lib/tasks";
 import type { StudyStatus } from "@/lib/study";
-import type { QuizRequestSummary } from "@/lib/study-quiz";
+import type { QuizRequestSummary, PreparedReading } from "@/lib/study-quiz";
 import { studyRequest } from "@/lib/study-client";
 import { track, flushTelemetry, setTelemetrySession } from "@/lib/telemetry";
 import { useStudy } from "@/components/study/study-provider";
@@ -25,6 +25,17 @@ export function ParticipantStudy({
   const [docId, setDocId] = useState("");
   const [taskId, setTaskId] = useState("");
   const [quizzes, setQuizzes] = useState<QuizRequestSummary[]>([]);
+  const [preparedReadings, setPreparedReadings] = useState<PreparedReading[]>(
+    [],
+  );
+  const [preparedId, setPreparedId] = useState("");
+  const [addedDocuments, setAddedDocuments] = useState<DocumentSummary[]>([]);
+  const readingOptions = [
+    ...documents,
+    ...addedDocuments.filter(
+      (item) => !documents.some((document) => document.id === item.id),
+    ),
+  ];
   const [sharing, setSharing] = useState(false);
   const [withdrawConfirm, setWithdrawConfirm] = useState(false);
   const [rejoining, setRejoining] = useState(false);
@@ -49,6 +60,8 @@ export function ParticipantStudy({
       setSharing(false);
       setWithdrawConfirm(false);
       setQuizzes([]);
+      setPreparedReadings([]);
+      setPreparedId("");
     } else setRejoining(false);
   }, [status.enrollment?.withdrawnAt]);
   useEffect(() => {
@@ -86,6 +99,23 @@ export function ParticipantStudy({
               "Quiz review status could not load. Check your connection.",
             );
         });
+      if (
+        status.enrollment!.expiresAt > Date.now() &&
+        status.enrollment!.consentVersion === status.config.version
+      )
+        void studyRequest<{ readings: PreparedReading[] }>(
+          "/api/study/readings",
+        )
+          .then((result) => {
+            if (mounted) setPreparedReadings(result.readings);
+          })
+          .catch(() => {
+            if (mounted)
+              setError(
+                "Prepared readings could not load. Check your connection and refresh this page.",
+              );
+          });
+      else if (mounted) setPreparedReadings([]);
     };
     load();
     const interval = setInterval(load, 10000);
@@ -93,7 +123,40 @@ export function ParticipantStudy({
       mounted = false;
       clearInterval(interval);
     };
-  }, [status.enrollment]);
+  }, [status.enrollment, status.config.version]);
+  async function selectPreparedReading() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await studyRequest<{
+        document: DocumentSummary;
+        quiz: QuizRequestSummary;
+      }>("/api/study/readings", "POST", { readingId: preparedId });
+      setAddedDocuments((previous) => [
+        result.document,
+        ...previous.filter((item) => item.id !== result.document.id),
+      ]);
+      setQuizzes((previous) => [
+        result.quiz,
+        ...previous.filter((item) => item.id !== result.quiz.id),
+      ]);
+      setDocId(result.document.id);
+      setSharing(false);
+      setNotice(
+        "Prepared reading selected. Its quiz is already approved; you can start your study session.",
+      );
+      track("study_reading_selected", { readingId: preparedId });
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The prepared reading could not be selected.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function requestQuiz() {
     setBusy(true);
     setError("");
@@ -112,7 +175,9 @@ export function ParticipantStudy({
         quizId: result.quiz.id,
       });
       setNotice(
-        "Reading excerpt submitted. Wait for the researcher to review your quiz.",
+        result.quiz.status === "approved"
+          ? "This reading matches a researcher-approved quiz. You can start your study session."
+          : "Reading excerpt submitted. Wait for the researcher to review your quiz.",
       );
     } catch (cause) {
       setError(
@@ -302,15 +367,52 @@ export function ParticipantStudy({
             {!session ? (
               <>
                 <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-                  Choose your own reading and/or task. Reading sessions need a
-                  reviewed quiz first. The quiz covers the beginning of the
-                  selected document, up to 20,000 characters. Research
-                  collection starts only when you choose Start study session.
+                  Choose a prepared study reading or your own reading and/or
+                  task. Reading sessions need a reviewed quiz first. The quiz
+                  covers the beginning of the selected document, up to 20,000
+                  characters. Research collection starts only when you choose
+                  Start study session.
                 </p>
                 <fieldset
                   disabled={busy || !enrollment.assignedCondition}
                   className="mt-5 space-y-4"
                 >
+                  {preparedReadings.length > 0 && (
+                    <div className="rounded-md border p-4">
+                      <label className="block text-sm font-semibold">
+                        Prepared study reading
+                        <select
+                          className="field mt-2 font-normal"
+                          value={preparedId}
+                          onChange={(event) =>
+                            setPreparedId(event.target.value)
+                          }
+                        >
+                          <option value="">
+                            Choose a researcher-provided reading
+                          </option>
+                          {preparedReadings.map((reading) => (
+                            <option key={reading.id} value={reading.id}>
+                              {reading.title}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        The researcher has approved the reading and quiz. Use
+                        this option to add a copy to your documents and select
+                        it for the session.
+                      </p>
+                      <Button
+                        className="mt-3"
+                        variant="outline"
+                        disabled={!preparedId}
+                        onClick={() => void selectPreparedReading()}
+                      >
+                        Use prepared reading
+                      </Button>
+                    </div>
+                  )}
                   <label className="block text-sm font-semibold">
                     Study reading
                     <select
@@ -322,7 +424,7 @@ export function ParticipantStudy({
                       }}
                     >
                       <option value="">No reading selected</option>
-                      {documents.map((doc) => (
+                      {readingOptions.map((doc) => (
                         <option key={doc.id} value={doc.id}>
                           {doc.title}
                         </option>
@@ -338,33 +440,43 @@ export function ParticipantStudy({
                             ?.status ?? "Not requested"}
                         </strong>
                       </p>
-                      <label className="mt-3 flex min-h-11 items-start gap-3 py-2">
-                        <input
-                          type="checkbox"
-                          checked={sharing}
-                          onChange={(event) => setSharing(event.target.checked)}
-                          className="mt-1 h-5 w-5 shrink-0 accent-primary"
-                        />
-                        Share the first up to 20,000 characters of this reading
-                        for researcher review and AI quiz drafting. I have
-                        removed sensitive or personal information.
-                      </label>
-                      <Button
-                        variant="outline"
-                        disabled={
-                          !sharing ||
-                          quizzes.some(
-                            (quiz) =>
-                              quiz.documentId === docId &&
-                              ["requested", "draft", "generating"].includes(
-                                quiz.status,
-                              ),
-                          )
-                        }
-                        onClick={() => void requestQuiz()}
-                      >
-                        Share excerpt and request quiz
-                      </Button>
+                      {!quizzes.some(
+                        (quiz) =>
+                          quiz.documentId === docId &&
+                          quiz.status === "approved",
+                      ) && (
+                        <>
+                          <label className="mt-3 flex min-h-11 items-start gap-3 py-2">
+                            <input
+                              type="checkbox"
+                              checked={sharing}
+                              onChange={(event) =>
+                                setSharing(event.target.checked)
+                              }
+                              className="mt-1 h-5 w-5 shrink-0 accent-primary"
+                            />
+                            Share the first up to 20,000 characters of this
+                            reading for researcher review and AI quiz drafting.
+                            I have removed sensitive or personal information.
+                          </label>
+                          <Button
+                            variant="outline"
+                            disabled={
+                              !sharing ||
+                              quizzes.some(
+                                (quiz) =>
+                                  quiz.documentId === docId &&
+                                  ["requested", "draft", "generating"].includes(
+                                    quiz.status,
+                                  ),
+                              )
+                            }
+                            onClick={() => void requestQuiz()}
+                          >
+                            Share excerpt and request quiz
+                          </Button>
+                        </>
+                      )}
                     </div>
                   )}
                   <label className="block text-sm font-semibold">

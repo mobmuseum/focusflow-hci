@@ -5,40 +5,36 @@ import {
   studyQuizSchema,
   type StudyQuiz,
   type QuizLibraryItem,
+  type SharedQuizReview,
+  blankStudyQuiz,
+  quizLibraryImportSchema,
+  normalizedQuizSource,
+  reanchorQuiz,
 } from "@/lib/study-quiz";
 import { track } from "@/lib/telemetry";
 import { Button } from "@/components/ui/button";
-type Review = {
-  id: string;
-  participantId: string;
-  source: string;
-  reusableSourceHash: string;
+import { ReadingUpload } from "@/components/study/reading-upload";
+type Review = Omit<SharedQuizReview, "title" | "status" | "contentLocked"> & {
+  participantId?: string;
+  title?: string;
   status: string;
-  version: number;
-  content: StudyQuiz | null;
+  contentLocked?: boolean;
 };
-const blankQuiz = (): StudyQuiz => ({
-  questions: Array.from({ length: 5 }, () => ({
-    prompt: "",
-    options: ["", "", "", ""],
-    answer: 0,
-    explanation: "",
-    sourceQuote: "",
-  })),
-});
 export function QuizReview({
   quizId,
   onSaved,
   libraryRevision,
   onLibraryChanged,
+  shared = false,
 }: {
   quizId: string;
   onSaved: () => void;
   libraryRevision: number;
   onLibraryChanged: () => void;
+  shared?: boolean;
 }) {
   const [quiz, setQuiz] = useState<Review | null>(null);
-  const [content, setContent] = useState<StudyQuiz>(blankQuiz);
+  const [content, setContent] = useState<StudyQuiz>(blankStudyQuiz);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -49,6 +45,9 @@ export function QuizReview({
   const [selected, setSelected] = useState("");
   const [libraryTitle, setLibraryTitle] = useState("");
   const [reusable, setReusable] = useState(false);
+  const basePath = shared
+    ? `/api/study/researcher/quiz-library/${quizId}`
+    : `/api/study/researcher/quizzes/${quizId}`;
   useEffect(() => {
     let mounted = true;
     setSelected("");
@@ -76,16 +75,29 @@ export function QuizReview({
     setError("");
     setNotice("");
     try {
-      const result = await studyRequest<{ quiz: Review }>(
-        `/api/study/researcher/quizzes/${quizId}/reuse`,
-        "POST",
-        { templateId: selected, version: quiz.version },
-      );
+      let result: { quiz: Review };
+      if (shared) {
+        const template = await studyRequest<{ quiz: Review }>(
+          `/api/study/researcher/quiz-library/${selected}`,
+        );
+        result = await studyRequest<{ quiz: Review }>(basePath, "PATCH", {
+          action: "save",
+          version: quiz.version,
+          content: template.quiz.content,
+        });
+      } else
+        result = await studyRequest<{ quiz: Review }>(
+          `${basePath}/reuse`,
+          "POST",
+          { templateId: selected, version: quiz.version },
+        );
       setQuiz(result.quiz);
-      setContent(result.quiz.content ?? blankQuiz());
+      setContent(result.quiz.content ?? blankStudyQuiz());
       setConfirmed(false);
       setNotice(
-        "Saved quiz loaded as a draft. Review the questions and evidence, then approve for this participant.",
+        shared
+          ? "Saved questions loaded. Review and approve this shared reading and quiz."
+          : "Saved quiz loaded as a draft. Review the questions and evidence, then approve for this participant.",
       );
       track("study_quiz_changed", { action: "reuse", quizId });
       onSaved();
@@ -130,16 +142,14 @@ export function QuizReview({
   useEffect(() => {
     let mounted = true;
     setQuiz(null);
-    setContent(blankQuiz());
+    setContent(blankStudyQuiz());
     setNotice("");
     setConfirmed(false);
-    void studyRequest<{ quiz: Review }>(
-      `/api/study/researcher/quizzes/${quizId}`,
-    )
+    void studyRequest<{ quiz: Review }>(basePath)
       .then((result) => {
         if (mounted) {
           setQuiz(result.quiz);
-          setContent(result.quiz.content ?? blankQuiz());
+          setContent(result.quiz.content ?? blankStudyQuiz());
         }
       })
       .catch((cause: unknown) => {
@@ -151,7 +161,7 @@ export function QuizReview({
     return () => {
       mounted = false;
     };
-  }, [quizId, reload]);
+  }, [basePath, reload]);
   async function generate() {
     if (!quiz) return;
     setBusy(true);
@@ -161,12 +171,12 @@ export function QuizReview({
     setConfirmed(false);
     try {
       const result = await studyRequest<{ quiz: Review }>(
-        `/api/study/researcher/quizzes/${quizId}/generate`,
+        `${basePath}/generate`,
         "POST",
         { version: quiz.version },
       );
       setQuiz(result.quiz);
-      setContent(result.quiz.content ?? blankQuiz());
+      setContent(result.quiz.content ?? blankStudyQuiz());
       setConfirmed(false);
       setNotice(
         "AI draft ready. Review every question, answer and source quote before approving.",
@@ -194,20 +204,18 @@ export function QuizReview({
         throw new Error(
           "Complete five distinct questions with four different options, an explanation and exact source quote each.",
         );
-      const result = await studyRequest<{ quiz: Review }>(
-        `/api/study/researcher/quizzes/${quizId}`,
-        "PATCH",
-        {
-          action,
-          version: quiz.version,
-          ...(action === "reject" ? {} : { content }),
-          reviewed: confirmed,
-        },
-      );
+      const result = await studyRequest<{ quiz: Review }>(basePath, "PATCH", {
+        action,
+        version: quiz.version,
+        ...(action === "reject" ? {} : { content }),
+        reviewed: confirmed,
+      });
       setQuiz(result.quiz);
       setNotice(
         action === "approve"
-          ? "Quiz approved and frozen for assessment."
+          ? shared
+            ? "Reading and quiz approved. Participants can select this prepared reading and start immediately."
+            : "Quiz approved and frozen for assessment."
           : action === "reject"
             ? "Request rejected."
             : "Draft saved.",
@@ -248,15 +256,23 @@ export function QuizReview({
     </>
   );
   return (
-    <section className="panel p-6 sm:p-8" aria-labelledby="review-heading">
-      <h2 id="review-heading" className="text-xl font-bold">
-        Review comprehension quiz
+    <section
+      className="panel p-6 sm:p-8"
+      aria-labelledby={shared ? "shared-review-heading" : "review-heading"}
+    >
+      <h2
+        id={shared ? "shared-review-heading" : "review-heading"}
+        className="text-xl font-bold"
+      >
+        {shared
+          ? "Review shared reading and quiz"
+          : "Review comprehension quiz"}
       </h2>
       {quiz ? (
         <>
           <p className="mt-3 break-all text-xs text-muted-foreground">
-            Participant {quiz.participantId} · {quiz.status} · version{" "}
-            {quiz.version}
+            {shared ? quiz.title : `Participant ${quiz.participantId}`} ·{" "}
+            {quiz.status} · version {quiz.version}
           </p>
           <details className="mt-4 rounded-md border p-4" open>
             <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
@@ -268,16 +284,34 @@ export function QuizReview({
               aria-label="Shared reading excerpt"
               className="mt-3 max-h-80 overflow-y-auto whitespace-pre-line text-sm leading-relaxed [overflow-wrap:anywhere]"
             >
-              {quiz.source}
+              {quiz.source ??
+                "Upload the matching reading below to review and approve this saved quiz."}
             </div>
           </details>
+          {shared && !quiz.source && (
+            <ReadingUpload
+              target={{ id: quizId, version: quiz.version }}
+              initialTitle={quiz.title}
+              onUploaded={() => {
+                setReload((value) => value + 1);
+                onSaved();
+              }}
+            />
+          )}
           <p className="mt-4 text-sm text-muted-foreground">
             AI-generated questions are drafts. Check the source, wording,
             correct answer and all distractors. Manual questions are also
             supported. Approved quizzes are frozen so participant answers stay
             comparable.
           </p>
-          {!frozen && (
+          {shared && quiz.contentLocked && (
+            <p className="mt-4 text-sm text-muted-foreground">
+              These questions have already been shared and are fixed. You can
+              attach the matching reading and approve them. Create a new library
+              entry to change the question set.
+            </p>
+          )}
+          {!frozen && quiz.source && !(shared && quiz.contentLocked) && (
             <div className="mt-4 rounded-md border p-4">
               <label className="block text-sm font-semibold">
                 Saved quiz for this reading
@@ -290,7 +324,10 @@ export function QuizReview({
                   <option value="">Choose a saved quiz</option>
                   {library
                     .filter(
-                      (item) => item.sourceHash === quiz.reusableSourceHash,
+                      (item) =>
+                        item.sourceHash === quiz.reusableSourceHash &&
+                        item.hasQuiz &&
+                        (!shared || item.id !== quizId),
                     )
                     .map((item) => (
                       <option key={item.id} value={item.id}>
@@ -317,16 +354,75 @@ export function QuizReview({
           <Button
             variant="outline"
             className="mt-4"
-            disabled={busy || frozen}
+            disabled={
+              busy || frozen || !quiz.source || (shared && quiz.contentLocked)
+            }
             aria-busy={generating}
             onClick={() => void generate()}
           >
             {generating ? "Generating quiz draft…" : "Generate AI quiz draft"}
           </Button>
+          {shared && !frozen && quiz.source && !quiz.contentLocked && (
+            <label className="mt-4 block text-sm font-semibold">
+              Import questions JSON
+              <input
+                type="file"
+                accept=".json,application/json"
+                disabled={busy}
+                className="field mt-2"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  const input = event.target;
+                  setError("");
+                  setNotice("");
+                  setConfirmed(false);
+                  try {
+                    if (file.size > 150000)
+                      throw new Error(
+                        "Choose a quiz JSON file smaller than 150 KB.",
+                      );
+                    const imported = quizLibraryImportSchema.parse(
+                      JSON.parse(await file.text()),
+                    );
+                    if (
+                      normalizedQuizSource(imported.source) !==
+                      normalizedQuizSource(quiz.source!)
+                    )
+                      throw new Error(
+                        "The imported quiz must use this same complete reading.",
+                      );
+                    setContent(reanchorQuiz(imported.content, quiz.source!));
+                    track("study_researcher_action", {
+                      action: "import_quiz_questions",
+                    });
+                    setNotice(
+                      "Questions imported. Review every answer and source quote, then approve the shared quiz.",
+                    );
+                  } catch (cause) {
+                    setError(
+                      cause instanceof Error
+                        ? cause.message
+                        : "The questions could not be imported.",
+                    );
+                  } finally {
+                    input.value = "";
+                  }
+                }}
+              />
+            </label>
+          )}
           {feedback}
-          <fieldset disabled={busy || frozen} className="mt-6 space-y-6">
+          <fieldset
+            disabled={busy || frozen || !quiz.source}
+            className="mt-6 space-y-6"
+          >
             {content.questions.map((question, index) => (
-              <fieldset key={index} className="rounded-md border p-4">
+              <fieldset
+                key={index}
+                disabled={shared && quiz.contentLocked}
+                className="rounded-md border p-4"
+              >
                 <legend className="px-2 font-semibold">
                   Question {index + 1}
                 </legend>
@@ -420,12 +516,14 @@ export function QuizReview({
               >
                 Approve reviewed quiz
               </Button>
-              <Button variant="ghost" onClick={() => void save("reject")}>
-                Reject quiz request
-              </Button>
+              {!shared && (
+                <Button variant="ghost" onClick={() => void save("reject")}>
+                  Reject quiz request
+                </Button>
+              )}
             </div>
           </fieldset>
-          {quiz.status === "approved" && (
+          {quiz.status === "approved" && !shared && (
             <div className="mt-6 rounded-md border p-4">
               <h3 className="font-semibold">Reuse this approved quiz</h3>
               <label className="mt-3 block text-sm">
@@ -472,16 +570,44 @@ export function QuizReview({
       {quiz?.status === "generating" && (
         <div className="mt-4 rounded-md border p-4 text-sm">
           <p>
-            A draft is being generated. If the request was interrupted, reject
-            the pending request before retrying or writing questions manually.
+            {shared
+              ? "A draft is being generated. Cancel an interrupted generation before trying again or writing questions manually."
+              : "A draft is being generated. If the request was interrupted, reject the pending request before retrying or writing questions manually."}
           </p>
           <Button
             className="mt-3"
             variant="outline"
             disabled={busy}
-            onClick={() => void save("reject")}
+            onClick={() => {
+              if (!shared) {
+                void save("reject");
+                return;
+              }
+              setBusy(true);
+              setError("");
+              void studyRequest<{ quiz: Review }>(basePath, "PATCH", {
+                action: "cancel_generation",
+                version: quiz!.version,
+              })
+                .then((result) => {
+                  setQuiz(result.quiz);
+                  setNotice(
+                    "Pending generation cancelled. You can edit the quiz or try again.",
+                  );
+                  track("study_quiz_changed", { action: "reject", quizId });
+                  onSaved();
+                })
+                .catch((cause: unknown) =>
+                  setError(
+                    cause instanceof Error
+                      ? cause.message
+                      : "Generation could not be cancelled.",
+                  ),
+                )
+                .finally(() => setBusy(false));
+            }}
           >
-            Reject pending generation
+            {shared ? "Cancel pending generation" : "Reject pending generation"}
           </Button>
         </div>
       )}

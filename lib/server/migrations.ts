@@ -106,4 +106,41 @@ export function migrateDatabase(db: DatabaseSync) {
       throw error;
     }
   }
+  if (version < 6) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const library = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='study_quiz_library'",
+        )
+        .get();
+      if (library) {
+        const columns = db
+          .prepare("PRAGMA table_info(study_quiz_library)")
+          .all();
+        for (const [name, definition] of [
+          ["source_excerpt", "TEXT"],
+          ["reading_format", "TEXT NOT NULL DEFAULT 'paste'"],
+          ["page_count", "INTEGER NOT NULL DEFAULT 1"],
+          ["status", "TEXT NOT NULL DEFAULT 'draft'"],
+          ["version", "INTEGER NOT NULL DEFAULT 0"],
+          ["reviewer_id", "TEXT REFERENCES users(id)"],
+          ["reviewed_at", "TEXT"],
+          ["content_locked", "INTEGER NOT NULL DEFAULT 1"],
+        ] as const) {
+          if (!columns.some((column) => column.name === name))
+            db.exec(
+              `ALTER TABLE study_quiz_library ADD COLUMN ${name} ${definition}`,
+            );
+        }
+        db.exec(
+          "CREATE INDEX IF NOT EXISTS study_quiz_library_source_status ON study_quiz_library(source_hash,status)",
+        );
+      }
+      db.exec("PRAGMA user_version = 6; COMMIT;");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
 }

@@ -6,6 +6,7 @@ import {
   studyExcerpt,
   validateQuiz,
   normalizedQuizSource,
+  reanchorQuiz,
   type PublicQuiz,
   type QuizRequestSummary,
 } from "@/lib/study-quiz";
@@ -49,9 +50,21 @@ export const quizRepository = {
           "Choose a reading with at least 100 characters for a meaningful quiz.",
         );
       const id = randomUUID();
+      const prepared = await database()
+        .prepare(
+          "SELECT id,content,reviewer_id,reviewed_at FROM study_quiz_library WHERE source_hash=? AND status='approved' AND source_excerpt IS NOT NULL ORDER BY reviewed_at DESC,id LIMIT 1",
+        )
+        .get(
+          createHash("sha256")
+            .update(normalizedQuizSource(excerpt))
+            .digest("hex"),
+        );
+      const content = prepared
+        ? reanchorQuiz(JSON.parse(String(prepared.content)), excerpt)
+        : null;
       await database()
         .prepare(
-          "INSERT INTO study_quizzes(id,participant_id,document_id,source_hash,source_excerpt,created_at,expires_at) VALUES (?,?,?,?,?,?,?)",
+          "INSERT INTO study_quizzes(id,participant_id,document_id,source_hash,source_excerpt,created_at,expires_at,content,status,reviewer_id,reviewed_at,library_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         )
         .run(
           id,
@@ -61,6 +74,11 @@ export const quizRepository = {
           excerpt,
           new Date().toISOString(),
           enrollment.expiresAt,
+          content ? JSON.stringify(content) : null,
+          prepared ? "approved" : "requested",
+          prepared ? String(prepared.reviewer_id) : null,
+          prepared ? String(prepared.reviewed_at) : null,
+          prepared ? String(prepared.id) : null,
         );
       return (await this.list(identity.participant.id)).find(
         (item) => item.id === id,

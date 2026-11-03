@@ -3,6 +3,34 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { migrateDatabase } from "@/lib/server/migrations";
 
+it("opens a version-5 library and leaves existing quiz entries unapproved and without copied excerpts", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE study_quiz_library(id TEXT PRIMARY KEY,title TEXT NOT NULL,source_hash TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL);
+      INSERT INTO study_quiz_library VALUES ('kept','Keep quiz','hash','{}','date'); PRAGMA user_version=5;`);
+    // Opening SQLite runs CREATE IF NOT EXISTS schema before additive migrations.
+    db.exec(readFileSync("lib/server/schema.sql", "utf8"));
+    migrateDatabase(db);
+    migrateDatabase(db);
+    expect(
+      db
+        .prepare(
+          "SELECT id,content,source_excerpt,status,version FROM study_quiz_library",
+        )
+        .get(),
+    ).toEqual({
+      id: "kept",
+      content: "{}",
+      source_excerpt: null,
+      status: "draft",
+      version: 0,
+    });
+    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(6);
+  } finally {
+    db.close();
+  }
+});
+
 it("upgrades an existing version-4 quiz without replacing its content", () => {
   const db = new DatabaseSync(":memory:");
   try {
@@ -16,7 +44,7 @@ it("upgrades an existing version-4 quiz without replacing its content", () => {
       library_id: null,
     });
     expect(db.prepare("SELECT * FROM study_quiz_library").all()).toEqual([]);
-    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(5);
+    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(6);
   } finally {
     db.close();
   }
@@ -51,7 +79,7 @@ it("upgrades a withdrawn version-3 enrollment without losing its history or pers
     expect(
       db.prepare("SELECT display_name FROM users").get()!.display_name,
     ).toBe("Keep name");
-    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(5);
+    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(6);
   } finally {
     db.close();
   }

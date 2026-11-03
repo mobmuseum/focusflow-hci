@@ -124,5 +124,8 @@ CREATE INDEX IF NOT EXISTS study_quizzes_owner ON study_quizzes(participant_id, 
 -- Researcher-owned reusable study materials, independent of participant records.
 CREATE TABLE IF NOT EXISTS study_quiz_library (
   id TEXT PRIMARY KEY, title TEXT NOT NULL, source_hash TEXT NOT NULL,
-  content TEXT NOT NULL, created_at TEXT NOT NULL
+  content TEXT NOT NULL, created_at TEXT NOT NULL,
+  source_excerpt TEXT, reading_format TEXT NOT NULL DEFAULT 'paste', page_count INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'draft', version INTEGER NOT NULL DEFAULT 0,
+  reviewer_id TEXT REFERENCES users(id), reviewed_at TEXT, content_locked INTEGER NOT NULL DEFAULT 1
 );

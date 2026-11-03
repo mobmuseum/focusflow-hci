@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { quizLibraryImportSchema } from "@/lib/study-quiz";
+import { quizLibraryImportSchema, sharedReadingSchema } from "@/lib/study-quiz";
 import { requireResearcher } from "@/lib/server/study-access";
 import { quizLibraryRepository } from "@/lib/server/quiz-library-repository";
 import { apiError, assertSameOrigin, readJson } from "@/lib/server/http";
@@ -23,6 +23,17 @@ export async function POST(request: Request) {
       .discriminatedUnion("action", [
         z
           .object({
+            action: z.literal("reading"),
+            reusable: z.literal(true),
+            reading: sharedReadingSchema,
+            target: z
+              .object({ id: z.uuid(), version: z.number().int().nonnegative() })
+              .strict()
+              .optional(),
+          })
+          .strict(),
+        z
+          .object({
             action: z.literal("import"),
             reusable: z.literal(true),
             quiz: quizLibraryImportSchema,
@@ -40,14 +51,20 @@ export async function POST(request: Request) {
       ])
       .parse(await readJson(request, 150000));
     const quiz =
-      input.action === "import"
-        ? await quizLibraryRepository.import(identity.userId, input.quiz)
-        : await quizLibraryRepository.save(
+      input.action === "reading"
+        ? await quizLibraryRepository.upload(
             identity.userId,
-            input.quizId,
-            input.version,
-            input.title,
-          );
+            input.reading,
+            input.target,
+          )
+        : input.action === "import"
+          ? await quizLibraryRepository.import(identity.userId, input.quiz)
+          : await quizLibraryRepository.save(
+              identity.userId,
+              input.quizId,
+              input.version,
+              input.title,
+            );
     return Response.json({ quiz }, { status: 201 });
   } catch (error) {
     return apiError(error);

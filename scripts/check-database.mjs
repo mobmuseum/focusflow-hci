@@ -16,6 +16,11 @@ try {
   await db.prepare("SELECT withdrawn_at FROM study_withdrawals LIMIT 0").all();
   await db.prepare("SELECT id FROM study_quiz_library LIMIT 0").all();
   await db.prepare("SELECT library_id FROM study_quizzes LIMIT 0").all();
+  await db
+    .prepare(
+      "SELECT source_excerpt,status,version,content_locked FROM study_quiz_library LIMIT 0",
+    )
+    .all();
   // A single successful query misses transaction-pooler concurrency failures.
   const probes = await Promise.all(
     Array.from({ length: 8 }, (_, index) =>

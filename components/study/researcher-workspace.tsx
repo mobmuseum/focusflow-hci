@@ -44,6 +44,7 @@ export function ResearcherWorkspace() {
   const [error, setError] = useState("");
   const [quizId, setQuizId] = useState("");
   const [libraryRevision, setLibraryRevision] = useState(0);
+  const [sharedQuizId, setSharedQuizId] = useState("");
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<Record<string, Condition>>({});
   const [closingId, setClosingId] = useState("");
@@ -274,6 +275,11 @@ export function ResearcherWorkspace() {
           <QuizLibrary
             revision={libraryRevision}
             onChanged={() => setLibraryRevision((value) => value + 1)}
+            selectedId={sharedQuizId}
+            onSelect={(id) => {
+              setSharedQuizId(id);
+              if (id) setQuizId("");
+            }}
           />
           <section className="panel p-6" aria-labelledby="quiz-queue-heading">
             <h2 id="quiz-queue-heading" className="text-xl font-bold">
@@ -297,7 +303,10 @@ export function ResearcherWorkspace() {
                   <Button
                     variant="outline"
                     aria-label={`Review quiz ${quiz.id}`}
-                    onClick={() => setQuizId(quiz.id)}
+                    onClick={() => {
+                      setSharedQuizId("");
+                      setQuizId(quiz.id);
+                    }}
                   >
                     Review quiz
                   </Button>

@@ -253,8 +253,11 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
       "save_quiz_library",
       "import_quiz_library",
       "delete_quiz_library",
+      "upload_study_reading",
+      "import_quiz_questions",
     ]),
   }),
+  entry("study_reading_selected", { readingId: id }),
 ]);
 export type TelemetryEvent = z.infer<typeof telemetryEventSchema>;
 export type EventType = TelemetryEvent["type"];

@@ -36,7 +36,39 @@ export type QuizLibraryItem = {
   title: string;
   sourceHash: string;
   createdAt: string;
+  status: "draft" | "generating" | "approved";
+  version: number;
+  hasReading: boolean;
+  hasQuiz: boolean;
 };
+export const sharedReadingSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    source: z.string().trim().min(100).max(20000),
+    format: z.enum(["paste", "txt", "md", "pdf"]),
+    pageCount: z.number().int().min(1).max(500),
+  })
+  .strict();
+export type SharedQuizReview = {
+  id: string;
+  title: string;
+  source: string | null;
+  status: QuizLibraryItem["status"];
+  version: number;
+  content: StudyQuiz | null;
+  reusableSourceHash: string;
+  contentLocked: boolean;
+};
+export type PreparedReading = { id: string; title: string; characters: number };
+export const blankStudyQuiz = (): StudyQuiz => ({
+  questions: Array.from({ length: 5 }, () => ({
+    prompt: "",
+    options: ["", "", "", ""],
+    answer: 0,
+    explanation: "",
+    sourceQuote: "",
+  })),
+});
 export function normalizedQuizSource(source: string) {
   return source.replace(/\s+/gu, " ").trim();
 }
@@ -64,6 +96,27 @@ export function validateQuiz(raw: unknown, source: string): StudyQuiz {
       "Every source quote must occur in the submitted reading excerpt.",
     );
   return quiz;
+}
+/** Preserve the question set while anchoring evidence to imported whitespace. */
+export function reanchorQuiz(raw: unknown, source: string): StudyQuiz {
+  const saved = studyQuizSchema.parse(raw);
+  return validateQuiz(
+    {
+      questions: saved.questions.map((question) => {
+        const pattern = question.sourceQuote
+          .trim()
+          .split(/\s+/u)
+          .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+          .join("\\s+");
+        return {
+          ...question,
+          sourceQuote:
+            source.match(new RegExp(pattern, "u"))?.[0] ?? question.sourceQuote,
+        };
+      }),
+    },
+    source,
+  );
 }
 export const quizAnswersSchema = z
   .array(z.number().int().min(0).max(3))

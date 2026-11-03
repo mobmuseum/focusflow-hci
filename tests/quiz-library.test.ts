@@ -203,7 +203,7 @@ it("shares immutable library copies across both conditions without revealing key
     .prepare("SELECT * FROM study_quiz_library WHERE id=?")
     .get(saved.id))!;
   expect(stored).not.toHaveProperty("participant_id");
-  expect(stored).not.toHaveProperty("source_excerpt");
+  expect(stored.source_excerpt).toBe(material.source);
   for (const condition of ["baseline", "focusflow"] as const) {
     const { identity, document, quiz } = await requestQuiz(condition);
     const copied = await quizLibraryRepository.reuse(

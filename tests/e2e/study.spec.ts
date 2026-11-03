@@ -86,6 +86,223 @@ async function accessible(page: Page) {
   ).toEqual([]);
 }
 
+test("study: researcher uploads a PDF, directly approves its quiz and participants use the prepared reading", async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(180000);
+  const material = quizLibraryImportSchema.parse(
+    JSON.parse(
+      readFileSync("research-materials/rainwater/quiz-library.json", "utf8"),
+    ),
+  );
+  let generated = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/generate")) generated++;
+  });
+  await researcher(page);
+  let savedId = "";
+  try {
+    await page.getByText("Upload a reading", { exact: true }).click();
+    await page
+      .getByLabel("Reading file", { exact: true })
+      .setInputFiles("research-materials/rainwater/reading.pdf");
+    await expect(
+      page.getByRole("textbox", { name: "Study reading text", exact: true }),
+    ).toHaveValue(/Rain behaves differently/, { timeout: 30000 });
+    await page
+      .getByLabel("Study reading title", { exact: true })
+      .fill("Rainwater prepared reading");
+    await page
+      .getByRole("checkbox", {
+        name: /I have permission to share this reading/,
+      })
+      .check();
+    await page
+      .getByRole("button", { name: "Save shared reading", exact: true })
+      .click();
+    const review = page.getByRole("region", {
+      name: "Review shared reading and quiz",
+      exact: true,
+    });
+    await expect(review).toBeVisible();
+    const library = (
+      await (
+        await page.request.get("/api/study/researcher/quiz-library")
+      ).json()
+    ).quizzes as { id: string; title: string }[];
+    savedId = library.find(
+      (item) => item.title === "Rainwater prepared reading",
+    )!.id;
+    await review
+      .getByLabel("Import questions JSON", { exact: true })
+      .setInputFiles("research-materials/rainwater/quiz-library.json");
+    await expect(
+      review.getByRole("textbox", { name: "Question 1 wording", exact: true }),
+    ).toHaveValue(material.content.questions[0]!.prompt);
+    await review
+      .getByRole("button", { name: "Save quiz draft", exact: true })
+      .click();
+    await expect(
+      review.getByText("Draft saved.", { exact: true }),
+    ).toBeVisible();
+    for (const theme of ["light", "dark", "contrast"] as const) {
+      expect(
+        (
+          await page.request.patch("/api/settings", {
+            headers,
+            data: { ...defaultSettings, theme },
+          })
+        ).ok(),
+      ).toBe(true);
+      await page.reload();
+      await page
+        .getByRole("button", {
+          name: "Review saved reading and quiz Rainwater prepared reading",
+          exact: true,
+        })
+        .click();
+      await expect(
+        review.getByRole("textbox", {
+          name: "Question 1 wording",
+          exact: true,
+        }),
+      ).toHaveValue(material.content.questions[0]!.prompt);
+      await accessible(page);
+    }
+    await review
+      .getByRole("checkbox", { name: /I checked every question/ })
+      .check();
+    await review
+      .getByRole("button", { name: "Approve reviewed quiz", exact: true })
+      .click();
+    await expect(
+      review.getByText(/Reading and quiz approved. Participants can select/),
+    ).toBeVisible();
+    await expect(
+      review.getByRole("button", {
+        name: "Approve reviewed quiz",
+        exact: true,
+      }),
+    ).toBeDisabled();
+    for (const condition of ["baseline", "focusflow"] as const) {
+      const participantContext = await browser.newContext();
+      try {
+        const participant = await participantContext.newPage();
+        await register(participant, `Prepared ${condition}`);
+        const participantId = await consent(participant);
+        expect(
+          (
+            await page.request.post("/api/study/assign", {
+              headers,
+              data: { participantId, condition },
+            })
+          ).ok(),
+        ).toBe(true);
+        await participant.reload();
+        await participant
+          .getByRole("combobox", {
+            name: "Prepared study reading",
+            exact: true,
+          })
+          .selectOption(savedId);
+        await participant
+          .getByRole("button", { name: "Use prepared reading", exact: true })
+          .click();
+        await expect(
+          participant.getByText(
+            /Prepared reading selected. Its quiz is already approved/,
+          ),
+        ).toBeVisible();
+        await expect(
+          participant.getByRole("button", {
+            name: "Share excerpt and request quiz",
+            exact: true,
+          }),
+        ).toHaveCount(0);
+        await participant
+          .getByRole("button", { name: "Start study session", exact: true })
+          .click();
+        await expect(
+          participant.getByRole("button", {
+            name: "Finish session and assess",
+            exact: true,
+          }),
+        ).toBeVisible();
+        const sessionId = (
+          await (await participant.request.get("/api/study")).json()
+        ).session.id as string;
+        await participant
+          .getByRole("link", { name: "Open study reading", exact: true })
+          .click();
+        await expect(
+          participant.getByText(/Rain behaves differently/).first(),
+        ).toBeVisible();
+        const bionic = participant.getByRole("switch", {
+          name: "Bionic text",
+          exact: true,
+        });
+        if (condition === "baseline") await expect(bionic).toHaveCount(0);
+        else await expect(bionic).toBeVisible();
+        await participant
+          .getByRole("link", { name: "Finish study session", exact: true })
+          .click();
+        await participant
+          .getByRole("button", {
+            name: "Finish session and assess",
+            exact: true,
+          })
+          .click();
+        for (const label of [
+          "Mental demand",
+          "Physical demand",
+          "Time pressure",
+          "Performance",
+          "Effort",
+          "Frustration",
+        ])
+          await participant
+            .getByRole("combobox", { name: label, exact: true })
+            .selectOption("20");
+        await participant
+          .getByRole("button", { name: "Submit workload ratings", exact: true })
+          .click();
+        for (const question of material.content.questions)
+          await participant
+            .getByRole("radio", {
+              name: question.options[question.answer]!,
+              exact: true,
+            })
+            .check();
+        await participant
+          .getByRole("button", { name: "Submit quiz answers", exact: true })
+          .click();
+        await expect(
+          participant.getByText(
+            "Your study session and assessment have been saved.",
+            { exact: true },
+          ),
+        ).toBeVisible();
+        const csv = await (
+          await page.request.get("/api/study/export?kind=responses")
+        ).text();
+        expect(csv).toContain(`"${sessionId}","${condition}"`);
+        expect(csv).toContain(`"1","3","0","2","1","5","0","${savedId}"`);
+        await accessible(participant);
+      } finally {
+        await participantContext.close();
+      }
+    }
+    expect(generated).toBe(0);
+  } finally {
+    if (savedId)
+      await page.request.delete("/api/study/researcher/quiz-library", {
+        headers,
+        data: { id: savedId },
+      });
+  }
+});
+
 test("study: researchers import, save and reuse the same rainwater quiz in both conditions", async ({
   browser,
   page,
