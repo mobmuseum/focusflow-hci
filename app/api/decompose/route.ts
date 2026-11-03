@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { generateObject } from "ai";
 import { z } from "zod";
 import { conditionPolicy } from "@/lib/condition";
+import {
+  workspaceAccess,
+  requestWorkspace,
+} from "@/lib/server/workspace-condition";
 import { generatedPlanSchema } from "@/lib/tasks";
 import {
   DECOMPOSE_PROMPT_VERSION,
@@ -26,7 +30,11 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const identity = await requireIdentity();
-    if (!conditionPolicy(identity.participant.condition).decompose)
+    if (
+      !conditionPolicy(
+        (await workspaceAccess(identity, requestWorkspace(request))).condition,
+      ).decompose
+    )
       throw new HttpError(403, "AI task aids are disabled for this condition.");
     const { brief } = inputSchema.parse(await readJson(request, 100000));
     const rate = await takeRateLimit("decompose", identity.userId, 5, 60000);

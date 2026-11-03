@@ -11,6 +11,7 @@ import {
 } from "@/lib/telemetry";
 import { createTelemetryId } from "@/lib/telemetry-id";
 import type { StudyStatus } from "@/lib/study";
+import { conditionPolicy } from "@/lib/condition";
 
 const Context = createContext<{
   status: StudyStatus;
@@ -19,17 +20,15 @@ const Context = createContext<{
   stopObservation: () => void;
   restartObservation: () => void;
 } | null>(null);
-export function StudyProvider({
-  initialStatus,
-  children,
-}: {
-  initialStatus: StudyStatus;
-  children: React.ReactNode;
-}) {
-  const [status, setStatus] = useState(initialStatus);
-  const { identity } = useApp();
+export function StudyProvider({ children }: { children: React.ReactNode }) {
+  const {
+    identity,
+    studyStatus: status,
+    adoptStudyStatus: setStatus,
+  } = useApp();
   const path = usePathname();
-  const onBreak = useOnBreak();
+  const onBreak =
+    useOnBreak() && conditionPolicy(identity.participant.condition).breaks;
   const session = status.session;
   const sessionId = session?.id;
   const sessionStatus = session?.status;
@@ -39,6 +38,7 @@ export function StudyProvider({
   const stop = useRef(() => {});
   const [observationVersion, setObservationVersion] = useState(0);
   function adopt(value: StudyStatus) {
+    if (!setStatus(value)) return;
     setTelemetryClock(value.serverNow);
     setTelemetrySession(
       value.enrollment &&
@@ -46,13 +46,8 @@ export function StudyProvider({
         value.enrollment.expiresAt > Date.now()
         ? (value.session?.id ?? null)
         : null,
+      value.session ?? undefined,
     );
-    setStatus(value);
-    if (
-      value.enrollment?.assignedCondition &&
-      value.enrollment.assignedCondition !== identity.participant.condition
-    )
-      window.location.reload();
   }
   async function refresh() {
     try {
@@ -68,16 +63,17 @@ export function StudyProvider({
     }
   }
   useEffect(() => {
-    setTelemetryClock(initialStatus.serverNow);
+    setTelemetryClock(status.serverNow);
     setTelemetrySession(
-      initialStatus.enrollment &&
-        !initialStatus.enrollment.withdrawnAt &&
-        initialStatus.enrollment.expiresAt > Date.now()
-        ? (initialStatus.session?.id ?? null)
+      status.enrollment &&
+        !status.enrollment.withdrawnAt &&
+        status.enrollment.expiresAt > Date.now()
+        ? (status.session?.id ?? null)
         : null,
+      status.session ?? undefined,
     );
-    return () => setTelemetrySession(null);
-  }, [initialStatus]);
+  }, [status]);
+  useEffect(() => () => setTelemetrySession(null), []);
   useEffect(() => {
     const check = () => {
       if (document.visibilityState === "visible") void refresh();

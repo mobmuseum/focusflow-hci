@@ -15,7 +15,11 @@ export interface AdaptiveRepository {
     userId: string,
     preferences: AdaptivePreferences,
   ): Promise<void>;
-  checkin(identity: Identity, scores: CheckinScores): Promise<string>;
+  checkin(
+    identity: Identity,
+    scores: CheckinScores,
+    studySessionId?: string | null,
+  ): Promise<string>;
 }
 export const adaptiveRepository: AdaptiveRepository = {
   async preferences(userId) {
@@ -36,13 +40,20 @@ export const adaptiveRepository: AdaptiveRepository = {
         JSON.stringify(adaptivePreferencesSchema.parse(preferences)),
       );
   },
-  async checkin(identity, input) {
+  async checkin(identity, input, studySessionId = null) {
     const scores = checkinSchema.parse(input);
     const db = database();
     return await db.transaction(async () => {
-      let session = await db
+      let session = studySessionId
+        ? await db
+            .prepare(
+              "SELECT s.id FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id WHERE s.id=? AND s.participant_id=? AND s.ended_at IS NULL AND ss.status='active' AND ss.withdrawn_at IS NULL AND ss.expires_at>?",
+            )
+            .get(studySessionId, identity.participant.id, Date.now())
+        : undefined;
+      session ??= await db
         .prepare(
-          "SELECT id FROM sessions WHERE participant_id=? AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1",
+          "SELECT s.id FROM sessions s WHERE s.participant_id=? AND s.ended_at IS NULL AND NOT EXISTS(SELECT 1 FROM study_sessions ss WHERE ss.session_id=s.id) ORDER BY s.started_at DESC LIMIT 1",
         )
         .get(identity.participant.id);
       if (!session) {

@@ -109,3 +109,47 @@ it("flushes all queued pagehide batches using metadata-only beacons", async () =
   expect(batches.map((batch) => batch.length)).toEqual([40, 20]);
   expect(JSON.stringify(batches)).not.toContain("document text");
 });
+
+it("keeps personal document activity out of study events while retaining off-task observations and assessment events", async () => {
+  const send = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", send);
+  const studyDoc = randomUUID();
+  const personalDoc = randomUUID();
+  const location = { pathname: `/read/${personalDoc}` };
+  vi.stubGlobal("window", { location });
+  const { setTelemetrySession, track, flushTelemetry } =
+    await import("@/lib/telemetry");
+  const id = randomUUID();
+  setTelemetrySession(id, { docId: studyDoc, taskId: null, status: "active" });
+  track("workspace_condition_changed", {
+    condition: "focusflow",
+    source: "personal",
+  });
+  track("page_viewed", { page: "reader" });
+  track("study_activity", {
+    tabId: randomUUID(),
+    active: false,
+    reason: "outside",
+  });
+  location.pathname = `/read/${studyDoc}`;
+  track("page_viewed", { page: "reader" });
+  setTelemetrySession(id, {
+    docId: studyDoc,
+    taskId: null,
+    status: "assessment",
+  });
+  track("workspace_condition_changed", {
+    condition: "focusflow",
+    source: "personal",
+  });
+  location.pathname = "/study";
+  track("study_tlx_submitted", {});
+  await flushTelemetry();
+  const events = JSON.parse(send.mock.calls[0]![1].body).events;
+  expect(events.map((event: { type: string }) => event.type)).toEqual([
+    "study_activity",
+    "page_viewed",
+    "study_tlx_submitted",
+  ]);
+  expect(JSON.stringify(events)).not.toContain(personalDoc);
+});

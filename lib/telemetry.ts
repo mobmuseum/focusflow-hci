@@ -1,5 +1,6 @@
 "use client";
 import { createTelemetryId } from "@/lib/telemetry-id";
+import { matchesStudyWorkspace, workspaceFromPath } from "@/lib/condition";
 import {
   telemetryEventSchema,
   type EventPayload,
@@ -14,18 +15,35 @@ let sending = false;
 let pending: Promise<boolean> | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
 let studySessionId: string | null = null;
+let studyScope:
+  { docId: string | null; taskId: string | null; status: string } | undefined;
 let clockOffset = 0;
 export function setTelemetryClock(serverNow: number) {
   if (Number.isFinite(serverNow)) clockOffset = serverNow - Date.now();
 }
 /** Research collection is opt-in and scoped at queue time, never reassigned on flush. */
-export function setTelemetrySession(sessionId: string | null) {
+export function setTelemetrySession(
+  sessionId: string | null,
+  scope?: typeof studyScope,
+) {
   if (studySessionId !== sessionId) queue = [];
   studySessionId = sessionId;
+  studyScope = scope;
 }
 
 export function track<T extends EventType>(type: T, payload: EventPayload<T>) {
   if (typeof window === "undefined" || !studySessionId) return;
+  if (studyScope && type !== "study_activity") {
+    const path = window.location?.pathname ?? "";
+    if (
+      path !== "/study" &&
+      !(
+        studyScope.status === "active" &&
+        matchesStudyWorkspace(studyScope, workspaceFromPath(path))
+      )
+    )
+      return;
+  }
   const id = createTelemetryId();
   if (!id) return;
   const parsed = telemetryEventSchema.safeParse({

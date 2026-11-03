@@ -4,6 +4,10 @@ import { taskRepository } from "@/lib/server/task-repository";
 import { timeZoneSchema } from "@/lib/tasks";
 import { conditionPolicy } from "@/lib/condition";
 import {
+  workspaceAccess,
+  requestWorkspace,
+} from "@/lib/server/workspace-condition";
+import {
   assertSameOrigin,
   readJson,
   apiError,
@@ -13,7 +17,11 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   try {
     const identity = await requireIdentity();
-    if (!conditionPolicy(identity.participant.condition).momentum)
+    if (
+      !conditionPolicy(
+        (await workspaceAccess(identity, requestWorkspace(request))).condition,
+      ).momentum
+    )
       throw new HttpError(
         403,
         "Progress aids are disabled for this condition.",
@@ -35,7 +43,11 @@ export async function PATCH(request: Request) {
   try {
     assertSameOrigin(request);
     const identity = await requireIdentity();
-    if (!conditionPolicy(identity.participant.condition).momentum)
+    if (
+      !conditionPolicy(
+        (await workspaceAccess(identity, requestWorkspace(request))).condition,
+      ).momentum
+    )
       throw new HttpError(
         403,
         "Progress aids are disabled for this condition.",

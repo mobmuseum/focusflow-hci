@@ -5,7 +5,13 @@ import { Button } from "@/components/ui/button";
 import { studyRequest } from "@/lib/study-client";
 import { track } from "@/lib/telemetry";
 import type { StudyStatus } from "@/lib/study";
-export function ConsentPanel() {
+export function ConsentPanel({
+  rejoin = false,
+  onCancel,
+}: {
+  rejoin?: boolean;
+  onCancel?: () => void;
+}) {
   const { status, adopt } = useStudy();
   const [agreed, setAgreed] = useState(false);
   const [adult, setAdult] = useState(false);
@@ -18,6 +24,7 @@ export function ConsentPanel() {
     try {
       adopt(
         await studyRequest<StudyStatus>("/api/study/consent", "POST", {
+          action: rejoin ? "rejoin" : "consent",
           version: status.config.version,
           agreed,
           adult,
@@ -25,7 +32,7 @@ export function ConsentPanel() {
         }),
       );
       track("study_consent_changed", {
-        action: "consent",
+        action: rejoin ? "rejoin" : "consent",
         version: status.config.version,
       });
     } catch (cause) {
@@ -42,9 +49,17 @@ export function ConsentPanel() {
       className="panel max-w-4xl p-6 sm:p-8"
       aria-labelledby="consent-heading"
     >
-      <h2 id="consent-heading" className="text-xl font-bold">
-        {config.title}
+      <h2 id="consent-heading" tabIndex={-1} className="text-xl font-bold">
+        {rejoin ? "Rejoin study" : config.title}
       </h2>
+      {rejoin && (
+        <p className="mt-3 leading-relaxed">
+          Review the current information for {config.title} and give fresh
+          consent to take part again. Your previous withdrawal remains recorded.
+          Deleted study data will not be restored. The researcher will need to
+          assign your study version again before you can start a new session.
+        </p>
+      )}
       {!config.enrollmentOpen && (
         <p role="status" className="mt-3 rounded-md border bg-tint p-4 text-sm">
           Enrollment is closed. You can continue using your personal reading and
@@ -128,9 +143,20 @@ export function ConsentPanel() {
           disabled={!agreed || !adult || !sharing}
           onClick={() => void consent()}
         >
-          Agree and join study
+          {rejoin ? "Agree and rejoin study" : "Agree and join study"}
         </Button>
       </fieldset>
+      {onCancel && (
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={busy}
+          onClick={onCancel}
+          className="mt-3"
+        >
+          Cancel rejoining
+        </Button>
+      )}
       {error && (
         <p role="alert" className="mt-3 text-sm text-destructive">
           {error}

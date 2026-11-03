@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { generateObject } from "ai";
 import { conditionPolicy } from "@/lib/condition";
+import { workspaceAccess } from "@/lib/server/workspace-condition";
 import {
   recoveryExcerpt,
   summaryRequestSchema,
@@ -27,12 +28,21 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const identity = await requireIdentity();
-    if (!conditionPolicy(identity.participant.condition).recovery)
+    const anchor = summaryRequestSchema.parse(await readJson(request, 2048));
+    if (
+      !conditionPolicy(
+        (
+          await workspaceAccess(identity, {
+            kind: "document",
+            id: anchor.docId,
+          })
+        ).condition,
+      ).recovery
+    )
       throw new HttpError(
         403,
         "Recovery aids are disabled for this condition.",
       );
-    const anchor = summaryRequestSchema.parse(await readJson(request, 2048));
     const document = await repository.document(identity.userId, anchor.docId);
     if (!document) throw new HttpError(404, "Document not found.");
     const excerpt = recoveryExcerpt(document, anchor);

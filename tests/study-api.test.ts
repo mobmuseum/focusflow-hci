@@ -5,11 +5,16 @@ vi.mock("@/lib/server/auth", async (original) => ({
 }));
 import { GET } from "@/app/api/study/route";
 import { PATCH } from "@/app/api/study/config/route";
-import { POST as consent } from "@/app/api/study/consent/route";
+import {
+  POST as consent,
+  DELETE as withdraw,
+} from "@/app/api/study/consent/route";
 import { POST as assign } from "@/app/api/study/assign/route";
 import { createUser, requireIdentity } from "@/lib/server/auth";
 import { database } from "@/lib/server/db";
 import { repository } from "@/lib/server/repository";
+import { studyRepository } from "@/lib/server/study-repository";
+import { courseStudyDraft } from "@/lib/study-consent";
 function request(path: string, body: unknown, method = "POST") {
   return new Request(`http://localhost:3000/api/study/${path}`, {
     method,
@@ -61,4 +66,49 @@ it("requires explicit consent and a server-side researcher role", async () => {
       )
     ).status,
   ).toBe(400);
+});
+it("requires fresh explicit consent to rejoin and never trusts a requested condition or participant ID", async () => {
+  const identity = await requireIdentity();
+  const config = await studyRepository.saveConfig(
+    identity.userId,
+    { ...courseStudyDraft, enrollmentOpen: true },
+    (await studyRepository.config()).version,
+  );
+  const input = {
+    version: config.version,
+    agreed: true,
+    adult: true,
+    sharing: true,
+  };
+  expect((await consent(request("consent", input))).status).toBe(200);
+  expect(
+    (await withdraw(request("consent", { confirm: "withdraw" }, "DELETE")))
+      .status,
+  ).toBe(200);
+  expect((await consent(request("consent", input))).status).toBe(409);
+  for (const extra of [
+    { agreed: false },
+    { adult: false },
+    { sharing: false },
+    { condition: "focusflow" },
+    { participantId: identity.participant.id },
+  ])
+    expect(
+      (
+        await consent(
+          request("consent", { ...input, action: "rejoin", ...extra }),
+        )
+      ).status,
+    ).toBe(400);
+  const crossOrigin = request("consent", { ...input, action: "rejoin" });
+  crossOrigin.headers.set("origin", "https://other.example");
+  expect((await consent(crossOrigin)).status).toBe(403);
+  const response = await consent(
+    request("consent", { ...input, action: "rejoin" }),
+  );
+  expect(response.status).toBe(200);
+  expect((await response.json()).enrollment).toMatchObject({
+    withdrawnAt: null,
+    assignedCondition: null,
+  });
 });

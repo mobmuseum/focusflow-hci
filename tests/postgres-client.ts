@@ -19,6 +19,15 @@ export class Pool extends EventEmitter {
     );
     await this.engine.exec(migration);
     await this.engine.exec(migration);
+    const rejoinMigration = readFileSync(
+      new URL(
+        "../supabase/migrations/20261103000000_study_rejoin.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    await this.engine.exec(rejoinMigration);
+    await this.engine.exec(rejoinMigration);
   })();
 
   async connect() {

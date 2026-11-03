@@ -1,6 +1,7 @@
 import { APICallError, streamText } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { conditionPolicy } from "@/lib/condition";
+import { workspaceAccess } from "@/lib/server/workspace-condition";
 import {
   simplifyInputSchema,
   simplifyOutputSchema,
@@ -27,12 +28,17 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const identity = await requireIdentity();
-    if (!conditionPolicy(identity.participant.condition).simplify)
+    const input = simplifyInputSchema.parse(await readJson(request, 100000));
+    if (
+      !conditionPolicy(
+        (await workspaceAccess(identity, { kind: "document", id: input.docId }))
+          .condition,
+      ).simplify
+    )
       throw new HttpError(
         403,
         "AI reading aids are disabled for this condition.",
       );
-    const input = simplifyInputSchema.parse(await readJson(request, 100000));
     const document = await repository.document(identity.userId, input.docId);
     if (!document) throw new HttpError(404, "Document not found.");
     const excerpt = verifiedExcerpt(document.paragraphs, input.selection);

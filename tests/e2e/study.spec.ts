@@ -101,6 +101,15 @@ for (const condition of ["baseline", "focusflow"] as const)
         data: { title: "PRIVATE UPLOAD TITLE", text, format: "paste" },
       });
       const docId = (await documentResponse.json()).id as string;
+      const personalDocResponse = await page.request.post("/api/documents", {
+        headers,
+        data: {
+          title: "PERSONAL READING OUTSIDE STUDY",
+          text,
+          format: "paste",
+        },
+      });
+      const personalDocId = (await personalDocResponse.json()).id as string;
       const taskResponse = await page.request.post("/api/tasks", {
         headers,
         data: {
@@ -138,6 +147,29 @@ for (const condition of ["baseline", "focusflow"] as const)
           exact: true,
         }),
       ).toHaveCount(0);
+      expect(
+        (
+          await page.request.patch("/api/settings", {
+            headers,
+            data: {
+              ...defaultSettings,
+              fontSize: 24,
+              bionic: true,
+              theme: "dark",
+            },
+          })
+        ).ok(),
+      ).toBe(true);
+      await page.goto(`/read/${docId}`);
+      await expect(
+        page.getByRole("switch", { name: "Bionic text", exact: true }),
+      ).toBeChecked();
+      await expect(
+        page.getByRole("slider", { name: "Font size", exact: true }),
+      ).toHaveValue("24");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await page.getByRole("link", { name: "Study", exact: true }).click();
+      await expect(page).toHaveURL(/\/study$/);
       await page.reload();
       await page
         .getByRole("combobox", { name: /Study reading/ })
@@ -259,8 +291,40 @@ for (const condition of ["baseline", "focusflow"] as const)
         .getByRole("link", { name: "Open study reading", exact: true })
         .click();
       await heartbeat;
-      if (condition === "baseline")
+      if (condition === "baseline") {
         await expect(page.locator("[data-density]")).toHaveCount(0);
+        await expect(
+          page.getByRole("switch", { name: "Bionic text", exact: true }),
+        ).toHaveCount(0);
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-theme",
+          "light",
+        );
+      }
+      // Client-side navigation must use personal preferences without changing the study assignment.
+      await page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("link", { name: "My documents", exact: true })
+        .click();
+      await page
+        .getByRole("link", { name: /PERSONAL READING OUTSIDE STUDY/ })
+        .click();
+      await expect(
+        page.getByRole("switch", { name: "Bionic text", exact: true }),
+      ).toBeChecked();
+      await expect(
+        page.getByRole("slider", { name: "Font size", exact: true }),
+      ).toHaveValue("24");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("link", { name: "My documents", exact: true })
+        .click();
+      await page.getByRole("link", { name: /PRIVATE UPLOAD TITLE/ }).click();
+      if (condition === "baseline")
+        await expect(
+          page.getByRole("switch", { name: "Bionic text", exact: true }),
+        ).toHaveCount(0);
       await page.goto(`/tasks/${task.id}`);
       await page
         .getByRole("checkbox", { name: "Complete step 1", exact: true })
@@ -292,6 +356,20 @@ for (const condition of ["baseline", "focusflow"] as const)
       ).toHaveAccessibleDescription(
         /How successful.*0 = Perfect.*100 = Failure/i,
       );
+      // Finish restores FocusFlow before the workload form or quiz is submitted.
+      await page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("link", { name: "My documents", exact: true })
+        .click();
+      await page.getByRole("link", { name: /PRIVATE UPLOAD TITLE/ }).click();
+      await expect(
+        page.getByRole("switch", { name: "Bionic text", exact: true }),
+      ).toBeChecked();
+      await expect(
+        page.getByRole("slider", { name: "Font size", exact: true }),
+      ).toHaveValue("24");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await page.getByRole("link", { name: "Study", exact: true }).click();
       for (const label of [
         "Mental demand",
         "Physical demand",
@@ -364,6 +442,66 @@ for (const condition of ["baseline", "focusflow"] as const)
       ).text();
       expect(events).toContain("study_activity");
       expect(events).not.toContain(text);
+      expect(events).not.toContain(personalDocId);
+      const trash = research.getByRole("button", {
+        name: `Delete session ${sessionId} and measurements`,
+        exact: true,
+      });
+      await trash.focus();
+      await trash.press("Enter");
+      const confirmDelete = research.getByRole("button", {
+        name: "Delete session",
+        exact: true,
+      });
+      await expect(confirmDelete).toBeFocused();
+      await accessible(research);
+      await research
+        .getByRole("button", { name: "Cancel deletion", exact: true })
+        .click();
+      await expect(trash).toBeFocused();
+      for (const theme of ["dark", "contrast", "light"] as const) {
+        expect(
+          (
+            await research.request.patch("/api/settings", {
+              headers,
+              data: { ...defaultSettings, theme },
+            })
+          ).ok(),
+        ).toBe(true);
+        await research.reload();
+        await trash.click();
+        await accessible(research);
+        await research
+          .getByRole("button", { name: "Cancel deletion", exact: true })
+          .click();
+        await expect(trash).toBeFocused();
+      }
+      expect(
+        await (
+          await research.request.get("/api/study/export?kind=sessions")
+        ).text(),
+      ).toContain(sessionId);
+      await trash.press("Enter");
+      await confirmDelete.press("Enter");
+      await expect(trash).toHaveCount(0);
+      await expect(
+        research.getByRole("heading", {
+          name: "Sessions & measurements",
+          exact: true,
+        }),
+      ).toBeFocused();
+      await expect(
+        research
+          .getByRole("status")
+          .filter({ hasText: "Session and its measurements deleted." }),
+      ).toBeVisible();
+      for (const kind of ["sessions", "events", "responses"])
+        expect(
+          await (
+            await research.request.get(`/api/study/export?kind=${kind}`)
+          ).text(),
+        ).not.toContain(sessionId);
+      await accessible(research);
       await page
         .getByRole("checkbox", {
           name: "I want to withdraw from this study.",
@@ -384,6 +522,153 @@ for (const condition of ["baseline", "focusflow"] as const)
           await research.request.get("/api/study/export?kind=sessions")
         ).text(),
       ).not.toContain(participantId);
+      await accessible(page);
+      const withdrawn = await (await page.request.get("/api/study")).json();
+      const config = (
+        await (await research.request.get("/api/study/researcher")).json()
+      ).config;
+      const { version: configVersion, ...settings } = config;
+      const closed = await research.request.patch("/api/study/config", {
+        headers,
+        data: {
+          version: configVersion,
+          config: { ...settings, enrollmentOpen: false },
+        },
+      });
+      expect(closed.ok()).toBe(true);
+      const closedStatus = await closed.json();
+      await page.reload();
+      await expect(
+        page.getByRole("button", { name: "Rejoin study", exact: true }),
+      ).toBeDisabled();
+      expect(
+        (
+          await page.request.post("/api/study/consent", {
+            headers,
+            data: {
+              action: "rejoin",
+              version: closedStatus.config.version,
+              agreed: true,
+              adult: true,
+              sharing: true,
+            },
+          })
+        ).status(),
+      ).toBe(409);
+      expect(
+        (
+          await research.request.patch("/api/study/config", {
+            headers,
+            data: {
+              version: closedStatus.config.version,
+              config: { ...settings, enrollmentOpen: true },
+            },
+          })
+        ).ok(),
+      ).toBe(true);
+      await page.reload();
+      const rejoin = page.getByRole("button", {
+        name: "Rejoin study",
+        exact: true,
+      });
+      await rejoin.focus();
+      await rejoin.press("Enter");
+      await expect(
+        page.getByRole("heading", { name: "Rejoin study", exact: true }),
+      ).toBeFocused();
+      await expect(
+        page.getByRole("button", {
+          name: "Agree and rejoin study",
+          exact: true,
+        }),
+      ).toBeDisabled();
+      expect(
+        (await (await page.request.get("/api/study")).json()).enrollment
+          .withdrawnAt,
+      ).toBe(withdrawn.enrollment.withdrawnAt);
+      await accessible(page);
+      await page
+        .getByRole("checkbox", { name: "I am 18 or older.", exact: true })
+        .check();
+      const latest = (
+        await (await research.request.get("/api/study/researcher")).json()
+      ).config;
+      const { version: latestVersion, ...latestSettings } = latest;
+      expect(
+        (
+          await research.request.patch("/api/study/config", {
+            headers,
+            data: {
+              version: latestVersion,
+              config: {
+                ...latestSettings,
+                consentText: `${latestSettings.consentText}\nUpdated study information for returning participants.`,
+              },
+            },
+          })
+        ).ok(),
+      ).toBe(true);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(
+        page.getByRole("checkbox", { name: "I am 18 or older.", exact: true }),
+      ).not.toBeChecked();
+      await expect(
+        page.getByText(/Updated study information for returning participants/),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Cancel rejoining", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", {
+          name: "You have withdrawn from the study",
+          exact: true,
+        }),
+      ).toBeFocused();
+      await page
+        .getByRole("button", { name: "Rejoin study", exact: true })
+        .click();
+      await expect(
+        page.getByRole("checkbox", { name: "I am 18 or older.", exact: true }),
+      ).not.toBeChecked();
+      await page
+        .getByRole("checkbox", { name: "I am 18 or older.", exact: true })
+        .check();
+      await page
+        .getByRole("checkbox", {
+          name: /I understand that requesting a study quiz/,
+        })
+        .check();
+      await page
+        .getByRole("checkbox", { name: /I have read this information/ })
+        .check();
+      const agree = page.getByRole("button", {
+        name: "Agree and rejoin study",
+        exact: true,
+      });
+      await agree.focus();
+      await agree.press("Enter");
+      await expect(
+        page.getByRole("heading", {
+          name: "Your study participation",
+          exact: true,
+        }),
+      ).toBeFocused();
+      await expect(
+        page.getByText("Waiting for researcher assignment", { exact: true }),
+      ).toBeVisible();
+      const rejoined = await (await page.request.get("/api/study")).json();
+      expect(rejoined.participantId).toBe(participantId);
+      expect(rejoined.enrollment.withdrawnAt).toBeNull();
+      expect(rejoined.session).toBeNull();
+      expect(
+        (await (await page.request.get("/api/study/quizzes")).json()).quizzes,
+      ).toEqual([]);
+      expect(
+        await (
+          await research.request.get("/api/study/export?kind=sessions")
+        ).text(),
+      ).not.toContain(participantId);
+      await accessible(page);
       await research
         .getByRole("button", { name: "Refresh study data", exact: true })
         .click();

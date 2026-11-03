@@ -6,6 +6,7 @@ FocusFlow uses Supabase **Postgres as its hosted database**. Sign-in continues t
 
 1. Create a new, empty Supabase project and save its database password securely.
 2. In its SQL Editor, run [the initial migration](../supabase/migrations/20261102000000_focusflow.sql). It creates all app/study tables, including the changes from local schema versions 2 and 3. It enables RLS and removes `anon`/`authenticated` access. Run it as the default database owner, `postgres`.
+   Then run [the study rejoin migration](../supabase/migrations/20261103000000_study_rejoin.sql). Existing installations also need this migration before deploying the rejoin feature. It preserves existing withdrawals, prevents withdrawn sessions from reappearing after fresh consent, and keeps withdrawal history private to the server. Both migrations can be rerun safely.
 3. Open **Connect → Transaction pooler** and copy the URI. Use the dashboard's actual host and region. It normally uses port **6543** and username `postgres.<project-ref>`.
 4. Replace the password placeholder. URL-encode special password characters; do not encode the entire connection string.
 

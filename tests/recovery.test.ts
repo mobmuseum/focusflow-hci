@@ -49,7 +49,7 @@ it("migrates existing summary records additively and repeatedly", () => {
       input_hash: null,
       expires_at: null,
     });
-    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(3);
+    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(4);
   } finally {
     db.close();
   }

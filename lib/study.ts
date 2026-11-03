@@ -34,6 +34,7 @@ export function consentReady(config: z.infer<typeof studyConfigSchema>) {
 }
 export const consentInputSchema = z
   .object({
+    action: z.enum(["consent", "rejoin"]).default("consent"),
     version: z.number().int().positive(),
     agreed: z.literal(true),
     adult: z.literal(true),

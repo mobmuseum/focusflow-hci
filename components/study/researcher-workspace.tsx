@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { StudyConfig } from "@/lib/study";
 import type { Condition } from "@/lib/condition";
 import { studyRequest, StudyRequestError } from "@/lib/study-client";
 import { track } from "@/lib/telemetry";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { StudyConfigForm } from "@/components/study/study-config-form";
 import { QuizReview } from "@/components/study/quiz-review";
 type Dashboard = {
@@ -44,6 +45,52 @@ export function ResearcherWorkspace() {
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<Record<string, Condition>>({});
   const [closingId, setClosingId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
+  const [notice, setNotice] = useState("");
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const deleteConfirmation = useRef<HTMLButtonElement>(null);
+  const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
+  useEffect(() => {
+    if (deletingId) deleteConfirmation.current?.focus();
+  }, [deletingId]);
+  function cancelDeletion(sessionId: string) {
+    setDeletingId("");
+    requestAnimationFrame(() => deleteButtons.current.get(sessionId)?.focus());
+  }
+  async function deleteSession(sessionId: string) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await studyRequest("/api/study/researcher/sessions", "DELETE", {
+        sessionId,
+      });
+      setData((previous) =>
+        previous
+          ? {
+              ...previous,
+              sessions: previous.sessions.filter(
+                (session) => session.id !== sessionId,
+              ),
+            }
+          : previous,
+      );
+      setDeletingId("");
+      setNotice("Session and its measurements deleted.");
+      resultsHeading.current?.focus();
+      setReload((value) => value + 1);
+      track("study_researcher_action", { action: "delete_session" });
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The session could not be deleted.",
+      );
+    } finally {
+      setBusy(false);
+      requestAnimationFrame(() => deleteConfirmation.current?.focus());
+    }
+  }
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === "visible")
@@ -137,6 +184,9 @@ export function ResearcherWorkspace() {
           Refresh study data
         </Button>
       </div>
+      <p role="status" className="text-sm text-secondary">
+        {notice}
+      </p>
       {error && (
         <p
           role="alert"
@@ -265,7 +315,12 @@ export function ResearcherWorkspace() {
             className="panel p-6"
             aria-labelledby="study-results-heading"
           >
-            <h2 id="study-results-heading" className="text-xl font-bold">
+            <h2
+              id="study-results-heading"
+              ref={resultsHeading}
+              tabIndex={-1}
+              className="text-xl font-bold"
+            >
               Sessions & measurements
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
@@ -338,37 +393,98 @@ export function ResearcherWorkspace() {
                         {session.metrics.rawTlx ?? "Not submitted"}
                       </td>
                       <td className="p-3">
-                        {["active", "assessment"].includes(session.status) &&
-                          (closingId === session.id ? (
-                            <div className="space-y-2">
-                              <p className="text-xs">
-                                Close as incomplete? Recorded data stays
-                                available.
-                              </p>
+                        {deletingId === session.id ? (
+                          <div className="space-y-2">
+                            <p
+                              id={`delete-session-${session.id}`}
+                              className="text-xs"
+                            >
+                              Permanently delete this session and all its
+                              measurements?
+                            </p>
+                            <div className="flex flex-wrap gap-2">
                               <Button
+                                ref={deleteConfirmation}
                                 disabled={busy}
+                                aria-busy={busy}
+                                aria-describedby={`delete-session-${session.id}`}
                                 variant="outline"
-                                onClick={() => void closeSession(session.id)}
+                                className="border-destructive text-destructive"
+                                onClick={() => void deleteSession(session.id)}
                               >
-                                Confirm close session
+                                Delete session
                               </Button>
                               <Button
                                 disabled={busy}
                                 variant="ghost"
-                                onClick={() => setClosingId("")}
+                                onClick={() => cancelDeletion(session.id)}
                               >
-                                Cancel
+                                Cancel deletion
                               </Button>
                             </div>
-                          ) : (
+                          </div>
+                        ) : (
+                          <div className="flex items-start gap-2">
+                            {["active", "assessment"].includes(
+                              session.status,
+                            ) &&
+                              (closingId === session.id ? (
+                                <div className="space-y-2">
+                                  <p className="text-xs">
+                                    Close as incomplete? Recorded data stays
+                                    available.
+                                  </p>
+                                  <Button
+                                    disabled={busy}
+                                    variant="outline"
+                                    onClick={() =>
+                                      void closeSession(session.id)
+                                    }
+                                  >
+                                    Confirm close session
+                                  </Button>
+                                  <Button
+                                    disabled={busy}
+                                    variant="ghost"
+                                    onClick={() => setClosingId("")}
+                                  >
+                                    Cancel
+                                  </Button>
+                                </div>
+                              ) : (
+                                <Button
+                                  disabled={busy}
+                                  variant="outline"
+                                  onClick={() => {
+                                    setDeletingId("");
+                                    setClosingId(session.id);
+                                  }}
+                                >
+                                  Close incomplete session
+                                </Button>
+                              ))}
                             <Button
+                              ref={(node) => {
+                                if (node)
+                                  deleteButtons.current.set(session.id, node);
+                                else deleteButtons.current.delete(session.id);
+                              }}
                               disabled={busy}
-                              variant="outline"
-                              onClick={() => setClosingId(session.id)}
+                              type="button"
+                              variant="ghost"
+                              className="h-11 w-11 shrink-0 p-0 text-destructive hover:text-destructive"
+                              aria-label={`Delete session ${session.id} and measurements`}
+                              title="Delete session and measurements"
+                              onClick={() => {
+                                setClosingId("");
+                                setNotice("");
+                                setDeletingId(session.id);
+                              }}
                             >
-                              Close incomplete session
+                              <Icon name="trash" className="h-4 w-4" />
                             </Button>
-                          ))}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}

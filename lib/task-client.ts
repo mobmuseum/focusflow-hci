@@ -1,4 +1,5 @@
 "use client";
+import { workspaceHeaders } from "@/lib/condition";
 export class TaskRequestError extends Error {
   constructor(
     message: string,
@@ -15,8 +16,10 @@ export async function taskRequest<T>(
 ): Promise<T> {
   const response = await fetch(url, {
     method,
-    headers:
-      body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers: {
+      ...workspaceHeaders(),
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
     cache: "no-store",

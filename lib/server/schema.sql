@@ -95,13 +95,18 @@ CREATE TABLE IF NOT EXISTS study_enrollments (
   consent_snapshot TEXT NOT NULL, consented_at TEXT NOT NULL, assigned_condition TEXT,
   withdrawn_at TEXT, expires_at INTEGER NOT NULL
 );
+-- Minimal withdrawal history survives fresh consent and study-data deletion.
+CREATE TABLE IF NOT EXISTS study_withdrawals (
+  participant_id TEXT NOT NULL REFERENCES participants(id), withdrawn_at TEXT NOT NULL,
+  PRIMARY KEY(participant_id, withdrawn_at)
+);
 CREATE TABLE IF NOT EXISTS study_sessions (
   session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
   condition TEXT NOT NULL CHECK(condition IN ('focusflow','baseline')),
   config_version INTEGER NOT NULL, task_id TEXT REFERENCES tasks(id),
   initial_steps TEXT NOT NULL, final_steps TEXT, status TEXT NOT NULL,
   tlx TEXT, quiz_id TEXT, quiz_answers TEXT, quiz_score INTEGER, quiz_skipped INTEGER NOT NULL DEFAULT 0,
-  expires_at INTEGER NOT NULL
+  expires_at INTEGER NOT NULL, withdrawn_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_study_session ON study_sessions(session_id) WHERE status IN ('active','assessment');
 CREATE TABLE IF NOT EXISTS study_audit (

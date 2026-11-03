@@ -32,7 +32,7 @@ export async function studySessionRows() {
   await purgeExpiredStudyData(database());
   return await database()
     .prepare(
-      'SELECT s.id,s.participant_id "participantId",s.started_at "startedAt",s.ended_at "endedAt",ss.* FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN study_enrollments e ON e.participant_id=s.participant_id WHERE e.withdrawn_at IS NULL AND e.expires_at>? AND ss.expires_at>? ORDER BY s.started_at DESC',
+      'SELECT s.id,s.participant_id "participantId",s.started_at "startedAt",s.ended_at "endedAt",ss.* FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN study_enrollments e ON e.participant_id=s.participant_id WHERE e.withdrawn_at IS NULL AND ss.withdrawn_at IS NULL AND e.expires_at>? AND ss.expires_at>? ORDER BY s.started_at DESC',
     )
     .all(Date.now(), Date.now());
 }

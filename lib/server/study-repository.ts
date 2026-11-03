@@ -23,6 +23,7 @@ import { readTaskTimer } from "@/lib/server/task-timer";
 import { courseStudyDraft } from "@/lib/study-consent";
 import {
   deleteStudyRecords,
+  deleteStudySessionRecords,
   purgeExpiredStudyData,
 } from "@/lib/study-retention";
 
@@ -157,7 +158,11 @@ export const studyRepository = {
       researcher: await isResearcher(identity.userId),
     };
   },
-  async consent(identity: Identity, version: number) {
+  async consent(
+    identity: Identity,
+    version: number,
+    action: "consent" | "rejoin" = "consent",
+  ) {
     return await transaction(async () => {
       const config = await this.config();
       if (
@@ -170,9 +175,35 @@ export const studyRepository = {
           "The study information changed or enrollment is closed. Review it again.",
         );
       const old = await this.enrollment(identity.participant.id);
-      if (old?.withdrawnAt)
-        throw new HttpError(409, "This enrollment has been withdrawn.");
-      if (old?.consentVersion === version && old.expiresAt > Date.now()) return;
+      if (old?.withdrawnAt && action !== "rejoin")
+        throw new HttpError(
+          409,
+          "Choose Rejoin study and give fresh consent to participate again.",
+        );
+      if (action === "rejoin") {
+        if (!old?.withdrawnAt)
+          throw new HttpError(
+            409,
+            "Only a withdrawn enrollment can rejoin the study. Refresh your study status.",
+          );
+        // Also preserve withdrawal markers created before the rejoin feature was installed.
+        await database()
+          .prepare(
+            "INSERT INTO study_withdrawals(participant_id,withdrawn_at) VALUES (?,?) ON CONFLICT DO NOTHING",
+          )
+          .run(identity.participant.id, old.withdrawnAt);
+        await database()
+          .prepare(
+            "UPDATE study_enrollments SET withdrawn_at=NULL,assigned_condition=NULL WHERE participant_id=?",
+          )
+          .run(identity.participant.id);
+      }
+      if (
+        action === "consent" &&
+        old?.consentVersion === version &&
+        old.expiresAt > Date.now()
+      )
+        return;
       await database()
         .prepare(
           "INSERT INTO study_enrollments(participant_id,consent_version,consent_snapshot,consented_at,expires_at) VALUES (?,?,?,?,?) ON CONFLICT(participant_id) DO UPDATE SET consent_version=excluded.consent_version,consent_snapshot=excluded.consent_snapshot,consented_at=excluded.consented_at,expires_at=excluded.expires_at",
@@ -216,18 +247,6 @@ export const studyRepository = {
         .prepare(
           "UPDATE study_enrollments SET assigned_condition=? WHERE participant_id=?",
         )
-        .run(condition, participantId);
-      const row = (await database()
-        .prepare("SELECT user_id FROM participants WHERE id=?")
-        .get(participantId))!;
-      await pauseStudyTimer(String(row.user_id));
-      await database()
-        .prepare(
-          "UPDATE sessions SET ended_at=? WHERE participant_id=? AND ended_at IS NULL",
-        )
-        .run(new Date().toISOString(), participantId);
-      await database()
-        .prepare("UPDATE participants SET condition=? WHERE id=?")
         .run(condition, participantId);
       await studyAudit(researcherId, `assigned_${condition}`, participantId);
     });
@@ -286,6 +305,7 @@ export const studyRepository = {
           "UPDATE sessions SET ended_at=? WHERE participant_id=? AND ended_at IS NULL",
         )
         .run(new Date().toISOString(), identity.participant.id);
+      await pauseStudyTimer(identity.userId);
       const id = randomUUID();
       await database()
         .prepare(
@@ -385,6 +405,21 @@ export const studyRepository = {
       await pauseStudyTimer(identity.userId);
     });
   },
+  async deleteSession(researcherId: string, id: string) {
+    return await transaction(async () => {
+      if (!(await isResearcher(researcherId)))
+        throw new HttpError(403, "Researcher access is required.");
+      const row = await database()
+        .prepare(
+          "SELECT p.user_id,ss.status FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN participants p ON p.id=s.participant_id WHERE s.id=?",
+        )
+        .get(id);
+      if (!row) throw new HttpError(404, "Study session not found.");
+      if (row.status === "active") await pauseStudyTimer(String(row.user_id));
+      await deleteStudySessionRecords(database(), id);
+      await studyAudit(researcherId, "session_deleted", id);
+    });
+  },
   async completeIfReady(participantId: string, id: string) {
     const session = await this.session(participantId, id);
     if (
@@ -401,10 +436,11 @@ export const studyRepository = {
     return await transaction(async () => {
       const row = await database()
         .prepare(
-          "SELECT consent_snapshot FROM study_enrollments WHERE participant_id=?",
+          "SELECT consent_snapshot,withdrawn_at FROM study_enrollments WHERE participant_id=?",
         )
         .get(identity.participant.id);
       if (!row) throw new HttpError(404, "Study enrollment not found.");
+      if (row.withdrawn_at) return;
       const config = studyReceiptSchema.safeParse(
         JSON.parse(String(row.consent_snapshot)),
       );
@@ -423,12 +459,24 @@ export const studyRepository = {
         await database()
           .prepare("DELETE FROM study_quizzes WHERE participant_id=?")
           .run(identity.participant.id);
-      } else await deleteStudyRecords(database(), identity.participant.id);
+      } else
+        await deleteStudyRecords(database(), identity.participant.id, true);
+      const withdrawnAt = new Date().toISOString();
+      await database()
+        .prepare(
+          "UPDATE study_sessions SET withdrawn_at=? WHERE withdrawn_at IS NULL AND session_id IN (SELECT id FROM sessions WHERE participant_id=?)",
+        )
+        .run(withdrawnAt, identity.participant.id);
+      await database()
+        .prepare(
+          "INSERT INTO study_withdrawals(participant_id,withdrawn_at) VALUES (?,?) ON CONFLICT DO NOTHING",
+        )
+        .run(identity.participant.id, withdrawnAt);
       await database()
         .prepare(
           "UPDATE study_enrollments SET withdrawn_at=?,consent_version=0,consent_snapshot='{}',consented_at='',assigned_condition=NULL WHERE participant_id=?",
         )
-        .run(new Date().toISOString(), identity.participant.id);
+        .run(withdrawnAt, identity.participant.id);
     });
   },
 };

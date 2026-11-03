@@ -3,6 +3,10 @@ import { taskRepository } from "@/lib/server/task-repository";
 import { createTaskSchema } from "@/lib/tasks";
 import { conditionPolicy } from "@/lib/condition";
 import {
+  workspaceAccess,
+  requestWorkspace,
+} from "@/lib/server/workspace-condition";
+import {
   assertSameOrigin,
   readJson,
   apiError,
@@ -28,7 +32,9 @@ export async function POST(request: Request) {
     const input = createTaskSchema.parse(await readJson(request, 100000));
     if (
       input.source === "ai" &&
-      !conditionPolicy(identity.participant.condition).decompose
+      !conditionPolicy(
+        (await workspaceAccess(identity, requestWorkspace(request))).condition,
+      ).decompose
     )
       throw new HttpError(403, "AI task aids are disabled for this condition.");
     if (

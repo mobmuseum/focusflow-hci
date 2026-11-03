@@ -14,7 +14,7 @@ export interface Repository {
   saveDocument(userId: string, document: ReadingDocument): Promise<void>;
   ingest(
     participantId: string,
-    condition: Condition,
+    condition: Condition | null,
     events: TelemetryEvent[],
   ): Promise<void>;
 }
@@ -23,7 +23,7 @@ export const repository: Repository = {
   async identity(userId) {
     const row = await database()
       .prepare(
-        'SELECT u.id "userId", u.display_name "displayName", p.id "participantId", p.condition, EXISTS(SELECT 1 FROM study_roles r WHERE r.user_id=u.id) researcher FROM users u JOIN participants p ON p.user_id = u.id WHERE u.id = ?',
+        'SELECT u.id "userId", u.display_name "displayName", p.id "participantId", CASE WHEN EXISTS(SELECT 1 FROM study_enrollments e WHERE e.participant_id=p.id) THEN \'focusflow\' ELSE p.condition END condition, EXISTS(SELECT 1 FROM study_roles r WHERE r.user_id=u.id) researcher FROM users u JOIN participants p ON p.user_id = u.id WHERE u.id = ?',
       )
       .get(userId);
     return row
@@ -97,10 +97,18 @@ export const repository: Repository = {
         if (!event.studySessionId) continue;
         const session = await db
           .prepare(
-            "SELECT s.id,s.started_at,s.ended_at,ss.condition FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN study_enrollments e ON e.participant_id=s.participant_id WHERE s.id=? AND s.participant_id=? AND e.withdrawn_at IS NULL AND e.expires_at>? AND ss.expires_at>?",
+            "SELECT s.id,s.started_at,s.ended_at,s.document_id,ss.task_id,ss.condition FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN study_enrollments e ON e.participant_id=s.participant_id WHERE s.id=? AND s.participant_id=? AND e.withdrawn_at IS NULL AND ss.withdrawn_at IS NULL AND e.expires_at>? AND ss.expires_at>?",
           )
           .get(event.studySessionId, participantId, Date.now(), Date.now());
-        if (!session || session.condition !== condition) continue;
+        if (!session || (condition !== null && session.condition !== condition))
+          continue;
+        if (
+          ("docId" in event.payload &&
+            event.payload.docId !== session.document_id) ||
+          ("taskId" in event.payload &&
+            event.payload.taskId !== session.task_id)
+        )
+          continue;
         const at = Date.parse(event.timestamp);
         if (
           at < Date.parse(String(session.started_at)) ||

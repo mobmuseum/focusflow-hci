@@ -10,6 +10,20 @@ import {
   readJson,
 } from "@/lib/server/http";
 export const runtime = "nodejs";
+export async function DELETE(request: Request) {
+  try {
+    assertSameOrigin(request);
+    const researcher = await requireResearcher();
+    const input = z
+      .object({ sessionId: z.string().uuid() })
+      .strict()
+      .parse(await readJson(request, 1024));
+    await studyRepository.deleteSession(researcher.userId, input.sessionId);
+    return Response.json({ deleted: true });
+  } catch (error) {
+    return apiError(error);
+  }
+}
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);

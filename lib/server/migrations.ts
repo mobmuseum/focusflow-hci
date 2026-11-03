@@ -51,4 +51,36 @@ export function migrateDatabase(db: DatabaseSync) {
       throw error;
     }
   }
+  if (version < 4) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const study = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='study_enrollments'",
+        )
+        .get();
+      if (study) {
+        const columns = db.prepare("PRAGMA table_info(study_sessions)").all();
+        if (!columns.some((column) => column.name === "withdrawn_at"))
+          db.exec("ALTER TABLE study_sessions ADD COLUMN withdrawn_at TEXT");
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS study_withdrawals (
+            participant_id TEXT NOT NULL REFERENCES participants(id), withdrawn_at TEXT NOT NULL,
+            PRIMARY KEY(participant_id, withdrawn_at)
+          );
+          INSERT INTO study_withdrawals(participant_id,withdrawn_at)
+            SELECT participant_id,withdrawn_at FROM study_enrollments WHERE withdrawn_at IS NOT NULL
+            ON CONFLICT DO NOTHING;
+          UPDATE study_sessions SET withdrawn_at=(
+            SELECT e.withdrawn_at FROM sessions s JOIN study_enrollments e ON e.participant_id=s.participant_id
+            WHERE s.id=study_sessions.session_id
+          ) WHERE withdrawn_at IS NULL;
+        `);
+      }
+      db.exec("PRAGMA user_version = 4; COMMIT;");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
 }

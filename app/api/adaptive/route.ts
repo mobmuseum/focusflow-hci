@@ -1,5 +1,9 @@
 import { adaptivePreferencesSchema } from "@/lib/adaptive-engine";
 import { conditionPolicy } from "@/lib/condition";
+import {
+  workspaceAccess,
+  requestWorkspace,
+} from "@/lib/server/workspace-condition";
 import { requireIdentity } from "@/lib/server/auth";
 import { adaptiveRepository } from "@/lib/server/adaptive-repository";
 import {
@@ -9,10 +13,14 @@ import {
   readJson,
 } from "@/lib/server/http";
 export const runtime = "nodejs";
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const identity = await requireIdentity();
-    if (!conditionPolicy(identity.participant.condition).adaptive)
+    if (
+      !conditionPolicy(
+        (await workspaceAccess(identity, requestWorkspace(request))).condition,
+      ).adaptive
+    )
       throw new HttpError(
         403,
         "Adaptive aids are disabled for this condition.",
@@ -29,7 +37,11 @@ export async function PATCH(request: Request) {
   try {
     assertSameOrigin(request);
     const identity = await requireIdentity();
-    if (!conditionPolicy(identity.participant.condition).adaptive)
+    if (
+      !conditionPolicy(
+        (await workspaceAccess(identity, requestWorkspace(request))).condition,
+      ).adaptive
+    )
       throw new HttpError(
         403,
         "Adaptive aids are disabled for this condition.",

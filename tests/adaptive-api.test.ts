@@ -33,7 +33,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 it("persists only validated preferences for the signed-in user and rejects cross-origin writes", async () => {
-  expect(await (await GET()).json()).toEqual({
+  expect(
+    await (await GET(new Request("http://localhost:3000/api/adaptive"))).json(),
+  ).toEqual({
     preferences: defaultAdaptivePreferences,
   });
   expect(
@@ -47,7 +49,13 @@ it("persists only validated preferences for the signed-in user and rejects cross
       )
     ).status,
   ).toBe(200);
-  expect((await (await GET()).json()).preferences.mode).toBe("automatic");
+  expect(
+    (
+      await (
+        await GET(new Request("http://localhost:3000/api/adaptive"))
+      ).json()
+    ).preferences.mode,
+  ).toBe("automatic");
   expect(
     (await PATCH(request("adaptive", { checkinMinutes: 0 }, "PATCH"))).status,
   ).toBe(400);
@@ -60,7 +68,13 @@ it("persists only validated preferences for the signed-in user and rejects cross
       await createUser("Another reader", null, null),
     ))!,
   );
-  expect((await (await GET()).json()).preferences.mode).toBe("manual");
+  expect(
+    (
+      await (
+        await GET(new Request("http://localhost:3000/api/adaptive"))
+      ).json()
+    ).preferences.mode,
+  ).toBe("manual");
 });
 it("denies every new aid for baseline before saving anything", async () => {
   const identity = await requireIdentity();
@@ -68,7 +82,9 @@ it("denies every new aid for baseline before saving anything", async () => {
     ...identity,
     participant: { ...identity.participant, condition: "baseline" },
   });
-  expect((await GET()).status).toBe(403);
+  expect(
+    (await GET(new Request("http://localhost:3000/api/adaptive"))).status,
+  ).toBe(403);
   expect(
     (await PATCH(request("adaptive", defaultAdaptivePreferences, "PATCH")))
       .status,

@@ -12,17 +12,19 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const identity = await requirePageIdentity();
+  const studyStatus = await studyRepository.status(identity);
   return (
     <AppProvider
       identity={identity}
       initialSettings={await repository.settings(identity.userId)}
+      initialStudyStatus={studyStatus}
     >
       <AdaptiveProvider
         initialPreferences={await adaptiveRepository.preferences(
           identity.userId,
         )}
       >
-        <StudyProvider initialStatus={await studyRepository.status(identity)}>
+        <StudyProvider>
           <AppShell>{children}</AppShell>
         </StudyProvider>
       </AdaptiveProvider>

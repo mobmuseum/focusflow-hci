@@ -220,9 +220,13 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
       "finish",
     ]),
   }),
+  entry("workspace_condition_changed", {
+    condition: z.enum(["focusflow", "baseline"]),
+    source: z.enum(["study", "personal"]),
+  }),
   entry("study_session_changed", { action: z.enum(["start", "finish"]) }),
   entry("study_consent_changed", {
-    action: z.enum(["consent", "withdraw"]),
+    action: z.enum(["consent", "withdraw", "rejoin"]),
     version: z.number().int().nonnegative(),
   }),
   entry("study_tlx_submitted", {}),
@@ -239,7 +243,13 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
     quizId: id,
   }),
   entry("study_researcher_action", {
-    action: z.enum(["config", "assign", "export", "close_session"]),
+    action: z.enum([
+      "config",
+      "assign",
+      "export",
+      "close_session",
+      "delete_session",
+    ]),
   }),
 ]);
 export type TelemetryEvent = z.infer<typeof telemetryEventSchema>;

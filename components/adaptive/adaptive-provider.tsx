@@ -17,7 +17,7 @@ import {
   type CheckinScores,
   type Density,
 } from "@/lib/adaptive-engine";
-import { conditionPolicy } from "@/lib/condition";
+import { conditionPolicy, workspaceHeaders } from "@/lib/condition";
 import { track } from "@/lib/telemetry";
 
 function useAdaptiveState(initialPreferences: AdaptivePreferences) {
@@ -36,6 +36,14 @@ function useAdaptiveState(initialPreferences: AdaptivePreferences) {
     value: CheckinScores;
     at: number;
   } | null>(null);
+  useEffect(() => {
+    if (!enabled) {
+      checkinLock.current = false;
+      setCheckinOpen(false);
+      setScores(null);
+      setAutomaticDensity("full");
+    }
+  }, [enabled]);
   const recentScores =
     scores && Date.now() - scores.at < 1800000 ? scores.value : undefined;
   const recommendation = useMemo(
@@ -131,7 +139,7 @@ function useAdaptiveState(initialPreferences: AdaptivePreferences) {
     try {
       const response = await fetch("/api/checkins", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...workspaceHeaders() },
         body: JSON.stringify(value),
         signal: AbortSignal.timeout(10000),
       });
@@ -161,7 +169,7 @@ function useAdaptiveState(initialPreferences: AdaptivePreferences) {
     try {
       const response = await fetch("/api/adaptive", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...workspaceHeaders() },
         body: JSON.stringify(value),
         signal: AbortSignal.timeout(10000),
       });

@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const input = telemetryBatchSchema.parse(await readJson(request));
     await repository.ingest(
       identity.participant.id,
-      identity.participant.condition,
+      null, // Each event's owned session supplies its frozen study condition.
       input.events,
     );
     return new Response(null, { status: 204 });

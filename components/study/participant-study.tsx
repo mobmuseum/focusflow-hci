@@ -27,18 +27,30 @@ export function ParticipantStudy({
   const [quizzes, setQuizzes] = useState<QuizRequestSummary[]>([]);
   const [sharing, setSharing] = useState(false);
   const [withdrawConfirm, setWithdrawConfirm] = useState(false);
+  const [rejoining, setRejoining] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const stage = status.enrollment?.withdrawnAt
-    ? "withdrawn"
+    ? rejoining
+      ? `rejoin-consent-${status.config.version}`
+      : "withdrawn"
     : !status.enrollment
-      ? "consent"
+      ? `consent-${status.config.version}`
       : status.session?.status === "assessment"
         ? `assessment-${!!status.session.tlx}-${status.session.quizScore !== null || status.session.quizSkipped}`
         : (status.session?.status ?? "ready");
   const previousStage = useRef(stage);
+  useEffect(() => {
+    if (status.enrollment?.withdrawnAt) {
+      setDocId("");
+      setTaskId("");
+      setSharing(false);
+      setWithdrawConfirm(false);
+      setQuizzes([]);
+    } else setRejoining(false);
+  }, [status.enrollment?.withdrawnAt]);
   useEffect(() => {
     if (previousStage.current !== stage) {
       // A submitted form can unmount its focused button. Restore a meaningful
@@ -194,24 +206,49 @@ export function ParticipantStudy({
   if (enrollment?.withdrawnAt)
     return (
       <div ref={root}>
-        <section className="panel max-w-3xl p-6">
-          <h2 tabIndex={-1} className="text-xl font-bold">
-            You have withdrawn from the study
-          </h2>
-          <p className="mt-3 leading-relaxed">
-            No further study data will be collected. Your personal documents,
-            tasks and reading preferences remain available.
-          </p>
-          <p className="mt-3 text-sm text-muted-foreground">
-            {status.config.researcherContact}
-          </p>
-          <Link
-            href="/dashboard"
-            className="mt-4 inline-flex min-h-11 items-center font-semibold text-primary"
-          >
-            Return to my documents
-          </Link>
-        </section>
+        {rejoining ? (
+          <ConsentPanel
+            key={status.config.version}
+            rejoin
+            onCancel={() => setRejoining(false)}
+          />
+        ) : (
+          <section className="panel max-w-3xl p-6">
+            <h2 tabIndex={-1} className="text-xl font-bold">
+              You have withdrawn from the study
+            </h2>
+            <p className="mt-3 leading-relaxed">
+              No further study data will be collected. Your personal documents,
+              tasks and reading preferences remain available.
+            </p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {status.config.researcherContact}
+            </p>
+            <p className="mt-3 text-sm leading-relaxed">
+              You can choose to take part again using this account by reviewing
+              the current study information and giving fresh consent.
+            </p>
+            {!status.config.enrollmentOpen && (
+              <p role="status" className="mt-3 text-sm">
+                Enrollment is closed. You can rejoin when the researcher opens
+                it again.
+              </p>
+            )}
+            <Button
+              className="mt-4"
+              disabled={!status.config.enrollmentOpen}
+              onClick={() => setRejoining(true)}
+            >
+              Rejoin study
+            </Button>
+            <Link
+              href="/dashboard"
+              className="mt-4 inline-flex min-h-11 items-center font-semibold text-primary"
+            >
+              Return to my documents
+            </Link>
+          </section>
+        )}
       </div>
     );
   return (
@@ -229,7 +266,7 @@ export function ParticipantStudy({
       )}
       {!enrollment ||
       (enrollment.consentVersion !== status.config.version && !session) ? (
-        <ConsentPanel />
+        <ConsentPanel key={status.config.version} />
       ) : (
         <>
           <section

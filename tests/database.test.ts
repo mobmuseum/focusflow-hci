@@ -89,13 +89,15 @@ it.skipIf(!process.env.DATABASE_URL)(
   "denies all browser roles access to app tables",
   async () => {
     for (const role of ["anon", "authenticated"]) {
-      await expect(
-        database().transaction(async () => {
-          // Role names are constants; no user input is interpolated.
-          await database().prepare(`SET LOCAL ROLE ${role}`).run();
-          await database().prepare("SELECT * FROM users").all();
-        }),
-      ).rejects.toThrow("permission denied");
+      for (const table of ["users", "study_withdrawals"]) {
+        await expect(
+          database().transaction(async () => {
+            // Role names are constants; no user input is interpolated.
+            await database().prepare(`SET LOCAL ROLE ${role}`).run();
+            await database().prepare(`SELECT * FROM ${table}`).all();
+          }),
+        ).rejects.toThrow("permission denied");
+      }
     }
   },
 );

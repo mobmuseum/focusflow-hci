@@ -3,6 +3,7 @@ import { requireIdentity } from "@/lib/server/auth";
 import { taskRepository } from "@/lib/server/task-repository";
 import { readTaskTimer, changeTaskTimer } from "@/lib/server/task-timer";
 import { conditionPolicy } from "@/lib/condition";
+import { workspaceAccess } from "@/lib/server/workspace-condition";
 import { timerActionSchema } from "@/lib/timer";
 import {
   assertSameOrigin,
@@ -14,12 +15,16 @@ export const runtime = "nodejs";
 type Context = { params: Promise<{ taskId: string }> };
 async function identityFor(context: Context) {
   const identity = await requireIdentity();
-  if (!conditionPolicy(identity.participant.condition).timer)
-    throw new HttpError(403, "Timers are disabled for this condition.");
   const taskId = z
     .string()
     .uuid()
     .parse((await context.params).taskId);
+  if (
+    !conditionPolicy(
+      (await workspaceAccess(identity, { kind: "task", id: taskId })).condition,
+    ).timer
+  )
+    throw new HttpError(403, "Timers are disabled for this condition.");
   if (!(await taskRepository.get(identity.userId, taskId)))
     throw new HttpError(404, "Task not found.");
   return { ...identity, taskId };

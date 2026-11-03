@@ -18,7 +18,7 @@ const messages = {
   "28P01":
     "Database authentication failed. Verify the database password, pooler username and password encoding.",
   "42P01":
-    "A required table is missing. Run supabase/migrations/20261102000000_focusflow.sql in the Supabase SQL Editor.",
+    "A required table is missing. Run all pending files in supabase/migrations in the Supabase SQL Editor, in filename order.",
   "42703":
     "A required column is missing. Check the FocusFlow schema migration in the configured database.",
   "42501":

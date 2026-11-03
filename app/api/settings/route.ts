@@ -1,5 +1,9 @@
 import { settingsSchema } from "@/lib/settings";
 import { conditionPolicy } from "@/lib/condition";
+import {
+  workspaceAccess,
+  requestWorkspace,
+} from "@/lib/server/workspace-condition";
 import { requireIdentity } from "@/lib/server/auth";
 import { repository } from "@/lib/server/repository";
 import {
@@ -13,7 +17,11 @@ export async function PATCH(request: Request) {
   try {
     assertSameOrigin(request);
     const identity = await requireIdentity();
-    if (!conditionPolicy(identity.participant.condition).typography)
+    if (
+      !conditionPolicy(
+        (await workspaceAccess(identity, requestWorkspace(request))).condition,
+      ).typography
+    )
       throw new HttpError(
         403,
         "Reading tools are disabled for the baseline condition.",

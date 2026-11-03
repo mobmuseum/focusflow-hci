@@ -1,4 +1,5 @@
 "use client";
+import { workspaceHeaders } from "@/lib/condition";
 import { useEffect, useRef, useState } from "react";
 import { useAdaptive } from "@/components/adaptive/adaptive-provider";
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,7 @@ export function BreakPrompt() {
     try {
       const response = await fetch("/api/breaks", {
         method: "POST",
+        headers: workspaceHeaders(),
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error();
