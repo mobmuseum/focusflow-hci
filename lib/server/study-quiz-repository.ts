@@ -5,6 +5,7 @@ import {
   gradeQuiz,
   studyExcerpt,
   validateQuiz,
+  normalizedQuizSource,
   type PublicQuiz,
   type QuizRequestSummary,
 } from "@/lib/study-quiz";
@@ -78,6 +79,10 @@ export const quizRepository = {
       participantId: String(row.participant_id),
       source: String(row.source_excerpt),
       sourceHash: String(row.source_hash),
+      reusableSourceHash: createHash("sha256")
+        .update(normalizedQuizSource(String(row.source_excerpt)))
+        .digest("hex"),
+      libraryId: row.library_id ? String(row.library_id) : null,
       status: String(row.status),
       version: Number(row.version),
       content: row.content
@@ -120,7 +125,7 @@ export const quizRepository = {
       }
       await db
         .prepare(
-          "UPDATE study_quizzes SET content=?,status=?,version=version+1,reviewer_id=?,reviewed_at=? WHERE id=?",
+          "UPDATE study_quizzes SET content=?,status=?,version=version+1,reviewer_id=?,reviewed_at=?,library_id=? WHERE id=?",
         )
         .run(
           content ? JSON.stringify(content) : null,
@@ -131,6 +136,9 @@ export const quizRepository = {
               : "draft",
           researcherId,
           action === "approve" ? new Date().toISOString() : null,
+          JSON.stringify(content) === JSON.stringify(quiz.content)
+            ? quiz.libraryId
+            : null,
           id,
         );
       await studyAudit(researcherId, `quiz_${action}`, id);

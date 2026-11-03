@@ -93,7 +93,7 @@ export async function POST(
         throw new HttpError(409, "The request changed while generating.");
       const saved = await database()
         .prepare(
-          "UPDATE study_quizzes SET content=?,status='draft',version=version+1 WHERE id=? AND version=?",
+          "UPDATE study_quizzes SET content=?,status='draft',version=version+1,library_id=NULL WHERE id=? AND version=?",
         )
         .run(JSON.stringify(content), id, claim.version);
       if (saved.changes !== 1)

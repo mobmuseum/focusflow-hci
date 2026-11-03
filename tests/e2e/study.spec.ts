@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { defaultSettings } from "../../lib/settings";
+import { quizLibraryImportSchema } from "../../lib/study-quiz";
 const headers = { origin: "http://127.0.0.1:3100" };
 const text =
   "Working memory holds information briefly. Attention helps students follow a reading. A quiet environment can make reading comfortable. The text describes learning and effort, without promising a treatment or cure.";
@@ -84,6 +85,250 @@ async function accessible(page: Page) {
     ).violations,
   ).toEqual([]);
 }
+
+test("study: researchers import, save and reuse the same rainwater quiz in both conditions", async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(150000);
+  const material = quizLibraryImportSchema.parse(
+    JSON.parse(
+      readFileSync("research-materials/rainwater/quiz-library.json", "utf8"),
+    ),
+  );
+  let generated = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/generate")) generated++;
+  });
+  await researcher(page);
+  await page.getByText("Import a quiz", { exact: true }).click();
+  await page
+    .getByLabel("Quiz JSON file", { exact: true })
+    .setInputFiles("research-materials/rainwater/quiz-library.json");
+  await page
+    .getByText(`Preview imported quiz: ${material.title}`, { exact: true })
+    .click();
+  await expect(
+    page.getByText(material.content.questions[0]!.prompt, { exact: true }),
+  ).toBeVisible();
+  for (const theme of ["light", "dark", "contrast"] as const) {
+    await page.request.patch("/api/settings", {
+      headers,
+      data: { ...defaultSettings, theme },
+    });
+    await page.reload();
+    await page.getByText("Import a quiz", { exact: true }).click();
+    await page
+      .getByLabel("Quiz JSON file", { exact: true })
+      .setInputFiles("research-materials/rainwater/quiz-library.json");
+    await page
+      .getByText(`Preview imported quiz: ${material.title}`, { exact: true })
+      .click();
+    await accessible(page);
+  }
+  await page
+    .getByRole("checkbox", { name: /I have permission to reuse/ })
+    .check();
+  await page
+    .getByRole("button", { name: "Import into quiz library", exact: true })
+    .click();
+  await expect(
+    page.getByText(/Quiz saved to the shared library/),
+  ).toBeVisible();
+  const library = (
+    await (await page.request.get("/api/study/researcher/quiz-library")).json()
+  ).quizzes as { id: string; title: string }[];
+  const saved = library.find((item) => item.title === material.title)!;
+  expect(saved).toBeTruthy();
+  for (const condition of ["baseline", "focusflow"] as const) {
+    const participantContext = await browser.newContext();
+    try {
+      const participant = await participantContext.newPage();
+      await register(participant, `Rainwater ${condition}`);
+      const participantId = await consent(participant);
+      expect(
+        (
+          await page.request.post("/api/study/assign", {
+            headers,
+            data: { participantId, condition },
+          })
+        ).ok(),
+      ).toBe(true);
+      const docId = (
+        await (
+          await participant.request.post("/api/documents", {
+            headers,
+            data: {
+              title: "How Cities Manage Rainwater",
+              text: material.source,
+              format: "txt",
+            },
+          })
+        ).json()
+      ).id as string;
+      const quiz = (
+        await (
+          await participant.request.post("/api/study/quizzes", {
+            headers,
+            data: { docId, sharing: true },
+          })
+        ).json()
+      ).quiz as { id: string };
+      await page
+        .getByRole("button", { name: "Refresh study data", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: `Review quiz ${quiz.id}`, exact: true })
+        .click();
+      await page
+        .getByRole("combobox", {
+          name: "Saved quiz for this reading",
+          exact: true,
+        })
+        .selectOption(saved.id);
+      await page
+        .getByRole("button", { name: "Load saved quiz", exact: true })
+        .click();
+      await expect(
+        page.getByRole("textbox", { name: "Question 1 wording", exact: true }),
+      ).toHaveValue(material.content.questions[0]!.prompt);
+      await expect(
+        page.getByRole("checkbox", { name: /I checked every question/ }),
+      ).not.toBeChecked();
+      await page
+        .getByRole("checkbox", { name: /I checked every question/ })
+        .check();
+      await page
+        .getByRole("button", { name: "Approve reviewed quiz", exact: true })
+        .click();
+      await expect(
+        page.getByText("Quiz approved and frozen for assessment.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      if (condition === "baseline") {
+        await page
+          .getByRole("textbox", { name: "Saved quiz name", exact: true })
+          .fill("Researcher saved rainwater copy");
+        await page
+          .getByRole("region", {
+            name: "Review comprehension quiz",
+            exact: true,
+          })
+          .getByRole("checkbox", { name: /I have permission to reuse/ })
+          .check();
+        await page
+          .getByRole("button", { name: "Save to quiz library", exact: true })
+          .click();
+        await expect(
+          page.getByText("Approved quiz saved to the shared library.", {
+            exact: true,
+          }),
+        ).toBeVisible();
+      }
+      const session = await (
+        await participant.request.post("/api/study/sessions", {
+          headers,
+          data: { action: "start", selection: { docId, taskId: null } },
+        })
+      ).json();
+      expect(session.session.condition).toBe(condition);
+      const sessionId = session.session.id as string;
+      expect(
+        (
+          await participant.request.post("/api/study/sessions", {
+            headers,
+            data: { action: "finish", sessionId },
+          })
+        ).ok(),
+      ).toBe(true);
+      const publicQuiz = (
+        await (
+          await participant.request.get(
+            `/api/study/quiz?sessionId=${sessionId}`,
+          )
+        ).json()
+      ).quiz;
+      expect(publicQuiz.questions).toEqual(
+        material.content.questions.map(({ prompt, options }) => ({
+          prompt,
+          options,
+        })),
+      );
+      expect(JSON.stringify(publicQuiz)).not.toContain('"answer"');
+      expect(
+        (
+          await participant.request.post("/api/study/quiz", {
+            headers,
+            data: {
+              action: "submit",
+              sessionId,
+              answers: material.content.questions.map(
+                (question) => question.answer,
+              ),
+            },
+          })
+        ).ok(),
+      ).toBe(true);
+      expect(
+        (
+          await participant.request.post("/api/study/sessions", {
+            headers,
+            data: {
+              action: "tlx",
+              sessionId,
+              ratings: {
+                mentalDemand: 20,
+                physicalDemand: 0,
+                temporalDemand: 10,
+                performance: 10,
+                effort: 20,
+                frustration: 0,
+              },
+            },
+          })
+        ).ok(),
+      ).toBe(true);
+      const csv = await (
+        await page.request.get("/api/study/export?kind=responses")
+      ).text();
+      expect(csv).toContain(
+        [condition, quiz.id, 1, 3, 0, 2, 1, 5, 0, saved.id]
+          .map((value) => `"${value}"`)
+          .join(","),
+      );
+    } finally {
+      await participantContext.close();
+    }
+  }
+  const remove = page.getByRole("button", {
+    name: `Delete saved quiz ${material.title}`,
+    exact: true,
+  });
+  await remove.click();
+  await expect(
+    page.getByRole("button", { name: "Delete saved quiz", exact: true }),
+  ).toBeFocused();
+  await page
+    .getByRole("button", { name: "Cancel quiz deletion", exact: true })
+    .click();
+  await expect(remove).toBeFocused();
+  await remove.click();
+  await page
+    .getByRole("button", { name: "Delete saved quiz", exact: true })
+    .click();
+  await expect(
+    page.getByText(
+      "Saved quiz deleted. Existing participant copies and scores are preserved.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  expect(
+    await (await page.request.get("/api/study/export?kind=responses")).text(),
+  ).toContain(saved.id);
+  expect(generated).toBe(0);
+});
 
 for (const condition of ["baseline", "focusflow"] as const)
   test(`study: ${condition} enrollment, owned upload review, session, assessment and private exports`, async ({

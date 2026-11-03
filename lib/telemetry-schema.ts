@@ -239,6 +239,7 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
       "approve",
       "save",
       "reject",
+      "reuse",
     ]),
     quizId: id,
   }),
@@ -249,6 +250,9 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
       "export",
       "close_session",
       "delete_session",
+      "save_quiz_library",
+      "import_quiz_library",
+      "delete_quiz_library",
     ]),
   }),
 ]);

@@ -83,4 +83,27 @@ export function migrateDatabase(db: DatabaseSync) {
       throw error;
     }
   }
+  if (version < 5) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const quizzes = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='study_quizzes'",
+        )
+        .get();
+      if (quizzes) {
+        const columns = db.prepare("PRAGMA table_info(study_quizzes)").all();
+        if (!columns.some((column) => column.name === "library_id"))
+          db.exec("ALTER TABLE study_quizzes ADD COLUMN library_id TEXT");
+        db.exec(`CREATE TABLE IF NOT EXISTS study_quiz_library (
+          id TEXT PRIMARY KEY, title TEXT NOT NULL, source_hash TEXT NOT NULL,
+          content TEXT NOT NULL, created_at TEXT NOT NULL
+        )`);
+      }
+      db.exec("PRAGMA user_version = 5; COMMIT;");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
 }

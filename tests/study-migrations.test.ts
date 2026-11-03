@@ -3,6 +3,25 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { migrateDatabase } from "@/lib/server/migrations";
 
+it("upgrades an existing version-4 quiz without replacing its content", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE study_quizzes(id TEXT PRIMARY KEY,content TEXT);
+      INSERT INTO study_quizzes VALUES ('existing','keep this quiz'); PRAGMA user_version=4;`);
+    migrateDatabase(db);
+    migrateDatabase(db);
+    expect(db.prepare("SELECT * FROM study_quizzes").get()).toEqual({
+      id: "existing",
+      content: "keep this quiz",
+      library_id: null,
+    });
+    expect(db.prepare("SELECT * FROM study_quiz_library").all()).toEqual([]);
+    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(5);
+  } finally {
+    db.close();
+  }
+});
+
 it("upgrades a withdrawn version-3 enrollment without losing its history or personal data", () => {
   const db = new DatabaseSync(":memory:");
   try {
@@ -32,7 +51,7 @@ it("upgrades a withdrawn version-3 enrollment without losing its history or pers
     expect(
       db.prepare("SELECT display_name FROM users").get()!.display_name,
     ).toBe("Keep name");
-    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(4);
+    expect(db.prepare("PRAGMA user_version").get()!.user_version).toBe(5);
   } finally {
     db.close();
   }

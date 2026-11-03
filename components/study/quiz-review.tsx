@@ -1,13 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
 import { studyRequest } from "@/lib/study-client";
-import { studyQuizSchema, type StudyQuiz } from "@/lib/study-quiz";
+import {
+  studyQuizSchema,
+  type StudyQuiz,
+  type QuizLibraryItem,
+} from "@/lib/study-quiz";
 import { track } from "@/lib/telemetry";
 import { Button } from "@/components/ui/button";
 type Review = {
   id: string;
   participantId: string;
   source: string;
+  reusableSourceHash: string;
   status: string;
   version: number;
   content: StudyQuiz | null;
@@ -24,9 +29,13 @@ const blankQuiz = (): StudyQuiz => ({
 export function QuizReview({
   quizId,
   onSaved,
+  libraryRevision,
+  onLibraryChanged,
 }: {
   quizId: string;
   onSaved: () => void;
+  libraryRevision: number;
+  onLibraryChanged: () => void;
 }) {
   const [quiz, setQuiz] = useState<Review | null>(null);
   const [content, setContent] = useState<StudyQuiz>(blankQuiz);
@@ -36,6 +45,88 @@ export function QuizReview({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
+  const [library, setLibrary] = useState<QuizLibraryItem[]>([]);
+  const [selected, setSelected] = useState("");
+  const [libraryTitle, setLibraryTitle] = useState("");
+  const [reusable, setReusable] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    setSelected("");
+    void studyRequest<{ quizzes: QuizLibraryItem[] }>(
+      "/api/study/researcher/quiz-library",
+    )
+      .then((result) => {
+        if (mounted) setLibrary(result.quizzes);
+      })
+      .catch((cause: unknown) => {
+        if (mounted)
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "The quiz library could not load.",
+          );
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [libraryRevision]);
+  async function reuseQuiz() {
+    if (!quiz || !selected) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await studyRequest<{ quiz: Review }>(
+        `/api/study/researcher/quizzes/${quizId}/reuse`,
+        "POST",
+        { templateId: selected, version: quiz.version },
+      );
+      setQuiz(result.quiz);
+      setContent(result.quiz.content ?? blankQuiz());
+      setConfirmed(false);
+      setNotice(
+        "Saved quiz loaded as a draft. Review the questions and evidence, then approve for this participant.",
+      );
+      track("study_quiz_changed", { action: "reuse", quizId });
+      onSaved();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The saved quiz could not load.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function saveToLibrary() {
+    if (!quiz || !reusable) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await studyRequest("/api/study/researcher/quiz-library", "POST", {
+        action: "save",
+        quizId,
+        version: quiz.version,
+        title: libraryTitle,
+        reusable: true,
+      });
+      setReusable(false);
+      setLibraryTitle("");
+      setNotice("Approved quiz saved to the shared library.");
+      track("study_researcher_action", { action: "save_quiz_library" });
+      onLibraryChanged();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The quiz could not be saved to the library.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     let mounted = true;
     setQuiz(null);
@@ -186,6 +277,43 @@ export function QuizReview({
             supported. Approved quizzes are frozen so participant answers stay
             comparable.
           </p>
+          {!frozen && (
+            <div className="mt-4 rounded-md border p-4">
+              <label className="block text-sm font-semibold">
+                Saved quiz for this reading
+                <select
+                  className="field mt-2 font-normal"
+                  disabled={busy}
+                  value={selected}
+                  onChange={(event) => setSelected(event.target.value)}
+                >
+                  <option value="">Choose a saved quiz</option>
+                  {library
+                    .filter(
+                      (item) => item.sourceHash === quiz.reusableSourceHash,
+                    )
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Only quizzes for this complete passage are shown. Loading
+                replaces the current draft. You can also write the questions
+                below.
+              </p>
+              <Button
+                className="mt-3"
+                variant="outline"
+                disabled={busy || !selected}
+                onClick={() => void reuseQuiz()}
+              >
+                Load saved quiz
+              </Button>
+            </div>
+          )}
           <Button
             variant="outline"
             className="mt-4"
@@ -297,6 +425,39 @@ export function QuizReview({
               </Button>
             </div>
           </fieldset>
+          {quiz.status === "approved" && (
+            <div className="mt-6 rounded-md border p-4">
+              <h3 className="font-semibold">Reuse this approved quiz</h3>
+              <label className="mt-3 block text-sm">
+                Saved quiz name
+                <input
+                  className="field mt-2"
+                  maxLength={120}
+                  value={libraryTitle}
+                  disabled={busy}
+                  onChange={(event) => setLibraryTitle(event.target.value)}
+                />
+              </label>
+              <label className="mt-3 flex min-h-11 items-start gap-3 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={reusable}
+                  disabled={busy}
+                  onChange={(event) => setReusable(event.target.checked)}
+                  className="mt-1 h-5 w-5 shrink-0 accent-primary"
+                />
+                I have permission to reuse this reading and quiz as shared study
+                material. They contain no private participant information.
+              </label>
+              <Button
+                className="mt-3"
+                disabled={busy || !libraryTitle.trim() || !reusable}
+                onClick={() => void saveToLibrary()}
+              >
+                Save to quiz library
+              </Button>
+            </div>
+          )}
         </>
       ) : (
         <>

@@ -32,7 +32,7 @@ export async function studySessionRows() {
   await purgeExpiredStudyData(database());
   return await database()
     .prepare(
-      'SELECT s.id,s.participant_id "participantId",s.started_at "startedAt",s.ended_at "endedAt",ss.* FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN study_enrollments e ON e.participant_id=s.participant_id WHERE e.withdrawn_at IS NULL AND ss.withdrawn_at IS NULL AND e.expires_at>? AND ss.expires_at>? ORDER BY s.started_at DESC',
+      'SELECT s.id,s.participant_id "participantId",s.started_at "startedAt",s.ended_at "endedAt",ss.*,q.library_id "quiz_library_id" FROM sessions s JOIN study_sessions ss ON ss.session_id=s.id JOIN study_enrollments e ON e.participant_id=s.participant_id LEFT JOIN study_quizzes q ON q.id=ss.quiz_id WHERE e.withdrawn_at IS NULL AND ss.withdrawn_at IS NULL AND e.expires_at>? AND ss.expires_at>? ORDER BY s.started_at DESC',
     )
     .all(Date.now(), Date.now());
 }
@@ -130,6 +130,7 @@ export async function sessionExport() {
       "quiz_score",
       "quiz_total",
       "quiz_skipped",
+      "quiz_library_id",
     ],
   ];
   for (const row of await studySessionRows()) {
@@ -160,6 +161,7 @@ export async function sessionExport() {
       row.quiz_score,
       row.quiz_id ? 5 : null,
       row.quiz_skipped,
+      row.quiz_library_id,
     ]);
   }
   return csvRows(rows);
@@ -205,6 +207,7 @@ export async function responseExport() {
       "answer_5",
       "score",
       "skipped",
+      "quiz_library_id",
     ],
   ];
   for (const session of await studySessionRows())
@@ -220,6 +223,7 @@ export async function responseExport() {
         ...Array.from({ length: 5 }, (_, index) => answers[index] ?? null),
         session.quiz_score,
         session.quiz_skipped,
+        session.quiz_library_id,
       ]);
     }
   return csvRows(rows);

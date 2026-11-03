@@ -89,7 +89,11 @@ it.skipIf(!process.env.DATABASE_URL)(
   "denies all browser roles access to app tables",
   async () => {
     for (const role of ["anon", "authenticated"]) {
-      for (const table of ["users", "study_withdrawals"]) {
+      for (const table of [
+        "users",
+        "study_withdrawals",
+        "study_quiz_library",
+      ]) {
         await expect(
           database().transaction(async () => {
             // Role names are constants; no user input is interpolated.

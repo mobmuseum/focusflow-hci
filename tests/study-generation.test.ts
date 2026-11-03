@@ -8,6 +8,7 @@ import { createUser, requireIdentity } from "@/lib/server/auth";
 import { repository } from "@/lib/server/repository";
 import { studyRepository } from "@/lib/server/study-repository";
 import { quizRepository } from "@/lib/server/study-quiz-repository";
+import { quizLibraryRepository } from "@/lib/server/quiz-library-repository";
 import { createDocument } from "@/lib/documents";
 import { courseStudyDraft } from "@/lib/study-consent";
 import { database } from "@/lib/server/db";
@@ -124,6 +125,23 @@ it("uses real Google structured output for a baseline participant but leaves a d
   expect(prompt).toContain(source);
   expect(prompt).not.toContain("Private reading title");
   expect((await generate(0)).status).toBe(409);
+});
+it("clears library provenance when Gemini replaces a reused draft", async () => {
+  const saved = await quizLibraryRepository.import(researcher.userId, {
+    title: "Shared reading quiz",
+    source,
+    content,
+  });
+  const copied = await quizLibraryRepository.reuse(
+    researcher.userId,
+    saved.id,
+    quizId,
+    0,
+  );
+  expect(copied.libraryId).toBe(saved.id);
+  const result = await generate(copied.version);
+  expect(result.status).toBe(200);
+  expect((await result.json()).quiz.libraryId).toBeNull();
 });
 it("denies participant generation, invalid output and raw provider errors", async () => {
   vi.mocked(requireIdentity).mockResolvedValue(student);

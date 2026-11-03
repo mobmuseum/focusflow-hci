@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { StudyConfigForm } from "@/components/study/study-config-form";
 import { QuizReview } from "@/components/study/quiz-review";
+import { QuizLibrary } from "@/components/study/quiz-library";
 type Dashboard = {
   config: StudyConfig;
   participants: {
@@ -42,6 +43,7 @@ export function ResearcherWorkspace() {
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [quizId, setQuizId] = useState("");
+  const [libraryRevision, setLibraryRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<Record<string, Condition>>({});
   const [closingId, setClosingId] = useState("");
@@ -269,6 +271,10 @@ export function ResearcherWorkspace() {
               </p>
             )}
           </section>
+          <QuizLibrary
+            revision={libraryRevision}
+            onChanged={() => setLibraryRevision((value) => value + 1)}
+          />
           <section className="panel p-6" aria-labelledby="quiz-queue-heading">
             <h2 id="quiz-queue-heading" className="text-xl font-bold">
               Comprehension quiz review queue
@@ -308,6 +314,8 @@ export function ResearcherWorkspace() {
             <QuizReview
               key={quizId}
               quizId={quizId}
+              libraryRevision={libraryRevision}
+              onLibraryChanged={() => setLibraryRevision((value) => value + 1)}
               onSaved={() => setReload((value) => value + 1)}
             />
           )}

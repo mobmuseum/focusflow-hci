@@ -24,6 +24,22 @@ export const studyQuizSchema = z
     "Questions must differ.",
   );
 export type StudyQuiz = z.infer<typeof studyQuizSchema>;
+export const quizLibraryImportSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    source: z.string().trim().min(100).max(20000),
+    content: studyQuizSchema,
+  })
+  .strict();
+export type QuizLibraryItem = {
+  id: string;
+  title: string;
+  sourceHash: string;
+  createdAt: string;
+};
+export function normalizedQuizSource(source: string) {
+  return source.replace(/\s+/gu, " ").trim();
+}
 export type PublicQuiz = {
   id: string;
   questions: { prompt: string; options: string[] }[];

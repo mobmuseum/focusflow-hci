@@ -1,0 +1,68 @@
+{
+  "title": "Rainwater v1 — five-question comprehension quiz",
+  "source": "How Cities Manage Rainwater\n\nRain behaves differently in a city than in an open field. Soil and vegetation can absorb some rainfall, but roofs, roads and pavements often prevent water from soaking into the ground. Water that travels over these surfaces is called runoff. As it moves, it can collect oil, litter and other pollutants. If too much runoff reaches the same place quickly, streets can flood. Managing rainwater therefore involves both controlling the flow of water and reducing the pollution it carries.\n\nMany cities use drains and underground pipes to carry runoff away. In some older systems, rainwater and household wastewater share the same pipes. Heavy rain can exceed the capacity of these combined sewers, causing a mixture of rainwater and untreated wastewater to overflow into nearby waterways. Reducing the amount of runoff entering the system can reduce this pressure. Slowing its arrival also matters: spreading the flow over time can lower the peak load, even when some water eventually reaches a pipe.\n\nOne way to slow runoff is a rain garden: a shallow planted area that collects water from nearby hard surfaces. Water gathers temporarily, then filters through soil. Some enters the ground, some is taken up by plants, and some returns to the air. A rain garden is designed to receive and drain water rather than remain permanently full. During a large storm, water beyond its capacity needs an overflow route to the drainage system.\n\nAnother approach is permeable pavement. Unlike a solid surface, it has pores or gaps that allow water to reach a storage layer beneath it. From there, water can soak into the ground or leave through a drain. Rainwater can also be collected from roofs in tanks and used later for watering plants. These methods have different functions: pavement manages water beneath a walking or driving surface, while a tank stores it for later use. Available storage limits how much either can hold.\n\nThese systems need maintenance as well as careful construction. Sediment can block openings in permeable pavement, and litter can obstruct a rain garden's inlet. Damaged plants or compacted soil can also reduce performance. Regular inspections help workers find these problems, clear blockages and replace damaged parts. Maintenance plans identify who is responsible and provide time, equipment and funding for this work. Installing a system without maintaining it can reduce its long-term value.\n\nCities often combine planted areas, storage and conventional drainage. A rain garden can intercept runoff before it enters a sewer, while pipes carry water that exceeds the garden's capacity. This combination addresses everyday rainfall while providing a route for excess water during larger storms. Effective management depends on understanding where water comes from, where it can be held, and how it will leave. The aim is to manage the amount, timing and quality of runoff throughout its journey.",
+  "content": {
+    "questions": [
+      {
+        "prompt": "Why can building more roads and roofs increase the risk of street flooding?",
+        "options": [
+          "It causes household wastewater to evaporate more slowly.",
+          "It prevents some rainfall from entering soil, increasing surface runoff.",
+          "It makes all rainfall travel through planted areas first.",
+          "It increases how much water underground pipes can hold."
+        ],
+        "answer": 1,
+        "explanation": "Hard surfaces prevent infiltration, leaving more water to run over the surface and potentially arrive quickly at the same place.",
+        "sourceQuote": "Soil and vegetation can absorb some rainfall, but roofs, roads and pavements often prevent water from soaking into the ground."
+      },
+      {
+        "prompt": "Two drainage designs send the same amount of water into a combined sewer. Why could the design that releases it more slowly help?",
+        "options": [
+          "It separates household wastewater from rainwater inside the sewer.",
+          "It removes the need to maintain the underground pipes.",
+          "It increases the total rainfall that the city receives.",
+          "It spreads the incoming flow over time, reducing the peak load."
+        ],
+        "answer": 3,
+        "explanation": "The timing of arrival matters as well as the total volume. A slower release can lower the peak load on a combined sewer.",
+        "sourceQuote": "Slowing its arrival also matters: spreading the flow over time can lower the peak load, even when some water eventually reaches a pipe."
+      },
+      {
+        "prompt": "What is the main difference between permeable pavement and a rainwater tank in the passage?",
+        "options": [
+          "Pavement manages water beneath a usable surface; a tank stores roof water for later use.",
+          "Pavement stores roof water for later use; a tank filters water beneath a road.",
+          "Pavement carries household wastewater; a tank carries stormwater to a river.",
+          "Pavement depends on planted soil; a tank depends on pores in the road surface."
+        ],
+        "answer": 0,
+        "explanation": "The passage distinguishes the functions: water passes through pavement into a layer beneath, while a tank captures water to use later.",
+        "sourceQuote": "These methods have different functions: pavement manages water beneath a walking or driving surface, while a tank stores it for later use."
+      },
+      {
+        "prompt": "A rain garden's inlet becomes blocked by litter. Which action most directly addresses the problem described?",
+        "options": [
+          "Add more hard surfaces to direct additional runoff toward the garden.",
+          "Leave the garden permanently full so the soil stays covered.",
+          "Inspect and clear the inlet so runoff can enter the garden again.",
+          "Remove the overflow route so all stormwater stays on the street."
+        ],
+        "answer": 2,
+        "explanation": "The passage identifies blocked inlets as a maintenance problem and explains that inspections and clearing blockages help restore performance.",
+        "sourceQuote": "Regular inspections help workers find these problems, clear blockages and replace damaged parts."
+      },
+      {
+        "prompt": "Why might a city connect a rain garden to conventional drainage instead of relying on the garden alone?",
+        "options": [
+          "The pipes can make the garden's storage capacity unlimited.",
+          "The garden intercepts runoff, while pipes carry water beyond its capacity.",
+          "The garden converts household wastewater into stored roof water.",
+          "The pipes keep the garden permanently full between rainstorms."
+        ],
+        "answer": 1,
+        "explanation": "A planted system has limited capacity. Conventional drainage provides a route for excess water during larger storms.",
+        "sourceQuote": "A rain garden can intercept runoff before it enters a sewer, while pipes carry water that exceeds the garden's capacity."
+      }
+    ]
+  }
+}

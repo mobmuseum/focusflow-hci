@@ -1,0 +1,25 @@
+# Rainwater study materials, version 1
+
+Give both groups the identical [reading.txt](reading.txt). It is the canonical upload for FocusFlow and Baseline. [reading.pdf](reading.pdf) is the one-page A4 participant handout; [reading.html](reading.html) is an accessible reading/print alternative. Participant reading files contain no questions, answers or condition-specific formatting.
+
+Researcher setup:
+
+1. In Researcher workspace → Saved quiz library → Import a quiz, select [quiz-library.json](quiz-library.json), inspect its preview and confirm permission to reuse the study material. Import once.
+2. Have each participant upload **reading.txt**, consent, and share that reading excerpt from the Study page. Assign the participant to the intended condition.
+3. Open their quiz request, choose “Rainwater v1” from the saved-quiz selector and load it. Check the passage and questions, confirm the review, then approve. This workflow makes no Gemini drafting call. A complete passage match is required; differences in whitespace are allowed.
+4. Start the study reading session. After finishing, complete the same Raw TLX assessment and quiz in each condition. Use the same timing and reading-access instructions in both groups. The quiz screen does not display the passage, but personal documents remain accessible through navigation; decide whether rereading is allowed and apply that instruction consistently.
+5. Export sessions and responses. Quiz score is the number correct out of five. Raw TLX is the unweighted mean of six 0–100 ratings; lower scores indicate lower reported workload. `quiz_library_id` identifies unchanged copies of this saved question set. Any researcher edits to copied content clear that ID; approve and save a new version for deliberate revisions.
+
+[quiz.md](quiz.md) is a separate printable participant quiz; [answer-key.md](answer-key.md) is researcher-only. Do not upload the quiz, key or JSON as the participant reading. The library retains reusable questions and evidence until a researcher deletes them; use it for common study materials with permission, without private participant information. Participant excerpts and outcomes retain their existing withdrawal/retention rules.
+
+The passage and questions are original materials prepared for this study, not a validated instrument. Pilot the reading time, question clarity and score distribution before collecting the final sample; freeze the same version for both groups. Random or balanced allocation, prior topic knowledge and a fixed procedure affect how confidently group differences can be interpreted. Report the actual assignment method and Raw TLX scoring in the paper.
+
+Factual references (checked 4 November 2026; links are kept outside the participant passage):
+
+- [US EPA: Soak Up the Rain — What's the Problem?](https://www.epa.gov/soakuptherain/soak-rain-whats-problem) supports the opening explanation of hard surfaces, runoff, pollutants and flooding.
+- [US EPA: Addressing Combined Sewer Overflows Using Green Infrastructure](https://www.epa.gov/green-infrastructure/addressing-combined-sewer-overflows-using-green-infrastructure) supports the discussion of sewer capacity and reducing or slowing inflow, and the combined approach.
+- [US EPA: Types of Green Infrastructure](https://www.epa.gov/green-infrastructure/types-green-infrastructure) supports the explanation of rain gardens, permeable pavement and rainwater storage.
+- [NYC DEP: Rain Garden Stewardship Manual](https://www.nyc.gov/assets/dep/downloads/pdf/water/stormwater/green-infrastructure/rain-garden-stewardship-manual.pdf) supports rain garden drainage and overflow.
+- [US EPA: Green Infrastructure Installation, Operation, and Maintenance](https://www.epa.gov/green-infrastructure/green-infrastructure-installation-operation-and-maintenance) supports the maintenance paragraph.
+
+Regenerate the PDF, accessible HTML, quiz JSON and researcher documents with `node scripts/create-rainwater-materials.mjs` (requires the installed headless Edge browser used by the project's Playwright tests).
