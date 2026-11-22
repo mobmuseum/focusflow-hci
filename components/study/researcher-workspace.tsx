@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { StudyConfigForm } from "@/components/study/study-config-form";
 import { QuizReview } from "@/components/study/quiz-review";
 import { QuizLibrary } from "@/components/study/quiz-library";
+import { UserImport } from "@/components/study/user-import";
 type Dashboard = {
   config: StudyConfig;
   participants: {
@@ -200,6 +201,7 @@ export function ResearcherWorkspace() {
       )}
       {data ? (
         <>
+          <UserImport />
           <StudyConfigForm
             initial={data.config}
             onSaved={() => setReload((value) => value + 1)}

@@ -38,6 +38,22 @@ it("does not interrupt an action when browser crypto is unavailable", async () =
   expect(await flushTelemetry()).toBe(true);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+it("allowlists user import metadata and excludes account details", async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", fetchMock);
+  const { track, flushTelemetry } = await import("@/lib/telemetry");
+  track("study_users_import", { action: "create", format: "csv", count: 2 });
+  await flushTelemetry();
+  const event = JSON.parse(fetchMock.mock.calls[0]![1].body).events[0];
+  expect(event.payload).toEqual({ action: "create", format: "csv", count: 2 });
+  for (const field of ["email", "displayName", "password", "text", "fileName"])
+    expect(
+      telemetryEventSchema.safeParse({
+        ...event,
+        payload: { ...event.payload, [field]: "private" },
+      }).success,
+    ).toBe(false);
+});
 it("does not collect before a study session and clears queued events on withdrawal", async () => {
   const send = vi.fn().mockResolvedValue({ ok: true });
   vi.stubGlobal("fetch", send);

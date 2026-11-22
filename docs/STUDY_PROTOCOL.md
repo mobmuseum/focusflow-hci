@@ -4,6 +4,8 @@ Phase 4 uses a **between-participant comparison**: each participant receives one
 
 ## Researcher setup
 
+Researchers can create participant sign-in accounts in **Bulk import users** at `/study/researcher`. Download the CSV template, add `name,email,password` columns, or use the same headings in the first worksheet of an `.xlsx` file. Use text password cells with 10–128 characters, up to 100 users and 1 MB per file. Preview the names/emails, fix any row errors, then choose **Create users**. All rows must be valid and have unique, unused emails; existing accounts are never updated. Share credentials privately with each person. Account creation does not enroll participants, record consent, assign a study condition or grant researcher access; the participation flow below still applies. Credentials are not included in telemetry or research exports. Older `.xls` files must first be saved as `.xlsx`.
+
 1. Restart the app after updating. New study tables are additive; existing personal data stays intact.
 2. Register an ordinary account for the researcher. Grant that account access from the repository terminal:
 

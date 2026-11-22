@@ -255,7 +255,13 @@ export const telemetryEventSchema = z.discriminatedUnion("type", [
       "delete_quiz_library",
       "upload_study_reading",
       "import_quiz_questions",
+      "download_users_template",
     ]),
+  }),
+  entry("study_users_import", {
+    action: z.enum(["preview", "create"]),
+    format: z.enum(["csv", "xlsx"]),
+    count: z.number().int().min(1).max(100),
   }),
   entry("study_reading_selected", { readingId: id }),
 ]);
